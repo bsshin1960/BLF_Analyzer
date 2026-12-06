@@ -1,0 +1,8 @@
+python-can>=4.3.0
+cantools>=39.4.0
+pandas>=2.0.0
+numpy>=1.24.0
+PySide6>=6.6.0
+matplotlib>=3.8.0
+pyqtgraph>=0.13.3
+pyinstaller>=6.3.0
