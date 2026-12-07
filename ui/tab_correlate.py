@@ -215,6 +215,26 @@ class TabCorrelate(QWidget):
         else:
             self.rb_csv.setChecked(True)
 
+    def set_target_items(self, item_names: list[str]) -> None:
+        """Populate target signal dropdown with items loaded in Step 2 plus default presets."""
+        defaults = ["VehicleSpeed", "EngineRPM", "BatteryTemp", "CoolantTemp", "BatteryVoltage", "SOC", "AccelPedal"]
+        merged: list[str] = []
+        seen: set[str] = set()
+        for name in item_names + defaults:
+            clean = str(name).strip()
+            if not clean or clean in ("출력 항목", "항목", "신호명"):
+                continue
+            if clean not in seen:
+                seen.add(clean)
+                merged.append(clean)
+        cur = self.target_combo.currentText().strip()
+        self.target_combo.clear()
+        self.target_combo.addItems(merged)
+        if cur and cur in merged:
+            self.target_combo.setCurrentText(cur)
+        elif merged:
+            self.target_combo.setCurrentIndex(0)
+
     def _update_ref_mode_ui(self) -> None:
         is_std = self.rb_std.isChecked()
         is_csv = self.rb_csv.isChecked()

@@ -580,8 +580,11 @@ class MainWindow(QMainWindow):
     def _on_batch_match_finished(self, payload: tuple) -> None:
         src_sheet, rows = payload
         self.tab_excel.populate_results(src_sheet, rows)
+        item_names = [getattr(r, "item_name", "").strip() for r in rows if getattr(r, "item_name", "").strip()]
+        if item_names:
+            self.tab_correlate.set_target_items(item_names)
         self.progress.setValue(100)
-        self._set_busy(False, f"항목 일괄 매칭 완료 ({len(rows)}건)")
+        self._set_busy(False, f"항목 일괄 매칭 완료 ({len(rows)}건 · 3단계 목표 신호 목록 자동 반영)")
 
     def _start_ai_analysis(self) -> None:
         if self._worker and self._worker.isRunning():

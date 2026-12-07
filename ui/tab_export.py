@@ -59,7 +59,7 @@ class TabExport(QWidget):
         btn_del.setToolTip("목록에서 선택한 확정 신호를 제거합니다.")
         btn_del.clicked.connect(self._delete_selected)
 
-        btn_mcp_val = QPushButton("MCP DBC 무결성 & 비트 검수")
+        btn_mcp_val = QPushButton("MCP DBC 무결성 && 비트 검수")
         btn_mcp_val.setObjectName("AccentBtn")
         btn_mcp_val.setToolTip("canbus-mcp(또는 내장 호환 엔진)로 비트 겹침, DLC 위반, 비트 레이아웃 그리드를 자동 검수합니다.")
         btn_mcp_val.clicked.connect(self._validate_with_mcp)

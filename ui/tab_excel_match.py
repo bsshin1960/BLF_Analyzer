@@ -28,15 +28,15 @@ from core.dbc_exporter import ConfirmedSignal
 from core.excel_matcher import MatchRow, export_match_sheet_to_excel, list_excel_sheets
 
 
-# Standard J1939 signal DBC definitions: (en_name, pgn, start_bit, len, endian, signed, scale, offset, unit)
-J1939_DBC_SPECS = {
-    "PTO상태": ("CCVS1_PTOState", 65265, 48, 5, "intel", False, 1.0, 0.0, "state"),
-    "주차브레이크스위치": ("CCVS1_ParkingBrake", 65265, 2, 2, "intel", False, 1.0, 0.0, "state"),
-    "차속": ("CCVS1_VehicleSpeed", 65265, 8, 16, "intel", False, 1.0 / 256.0, 0.0, "km/h"),
-    "액셀페달": ("EEC2_AccelPedalPos", 61443, 8, 8, "intel", False, 0.4, 0.0, "%"),
-    "엔진속도": ("EEC1_EngineSpeed", 61444, 24, 16, "intel", False, 0.125, 0.0, "rpm"),
-    "연료소모": ("LFE1_FuelRate", 65266, 0, 16, "intel", False, 0.05, 0.0, "L/h"),
-}
+# Standard J1939 signal DBC definitions: (keywords, en_name, pgn, start_bit, len, endian, signed, scale, offset, unit)
+J1939_DBC_SPECS = [
+    (("pto상태", "ptostate", "pto"), ("CCVS1_PTOState", 65265, 48, 5, "intel", False, 1.0, 0.0, "state")),
+    (("주차브레이크", "파킹브레이크", "parkingbrake", "parking"), ("CCVS1_ParkingBrake", 65265, 2, 2, "intel", False, 1.0, 0.0, "state")),
+    (("차속", "vehiclespeed", "wheelspeed"), ("CCVS1_VehicleSpeed", 65265, 8, 16, "intel", False, 1.0 / 256.0, 0.0, "km/h")),
+    (("액셀", "악셀", "가속페달", "accelpedal", "accel"), ("EEC2_AccelPedalPos", 61443, 8, 8, "intel", False, 0.4, 0.0, "%")),
+    (("엔진속도", "엔진회전", "enginespeed", "enginerpm"), ("EEC1_EngineSpeed", 61444, 24, 16, "intel", False, 0.125, 0.0, "rpm")),
+    (("연료소모", "연료소비", "fuelrate", "fuelconsumption"), ("LFE1_FuelRate", 65266, 0, 16, "intel", False, 0.05, 0.0, "L/h")),
+]
 
 
 class TabExcelMatch(QWidget):
@@ -289,10 +289,11 @@ class TabExcelMatch(QWidget):
         for r in self._rows:
             if not ("완전 일치" in r.match_status or "자동 검출" in r.match_status):
                 continue
-            # Match known J1939 DBC spec
+            # Match known J1939 DBC spec (Korean & English case-insensitive)
             matched_spec = None
-            for kw, spec in J1939_DBC_SPECS.items():
-                if kw in r.item_name:
+            low_name = r.item_name.lower().replace(" ", "")
+            for kws, spec in J1939_DBC_SPECS:
+                if any(kw in low_name for kw in kws):
                     matched_spec = spec
                     break
             if matched_spec is None:
