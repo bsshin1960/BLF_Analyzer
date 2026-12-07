@@ -20,6 +20,7 @@ class AiSettings:
 
     mode: str = "antigravity_cli"  # "antigravity_cli", "gemini_api", "clipboard"
     agy_path: str = ""
+    api_provider: str = "gemini"   # "gemini", "claude", "openai"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
 
@@ -48,14 +49,31 @@ def detect_agy_executable(custom_path: str = "") -> Optional[str]:
         return found
     # Common Windows install locations
     candidates = [
-        os.path.expandvars(r"%LOCALAPPDATA%\Programs\antigravity\agy.exe"),
+        os.path.expandvars(r"%USERPROFILE%\.local\bin\agy.exe"),
         os.path.expandvars(r"%USERPROFILE%\.antigravity\bin\agy.exe"),
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\antigravity\agy.exe"),
+        os.path.expandvars(r"%LOCALAPPDATA%\antigravity\agy.exe"),
         os.path.expandvars(r"%APPDATA%\npm\agy.cmd"),
     ]
     for path in candidates:
         if os.path.isfile(path):
             return path
     return None
+
+
+def install_agy_cli_windows() -> None:
+    """Launch PowerShell installer for Antigravity CLI (`agy`) in a visible console window."""
+    cmd = (
+        "Write-Host '=== Antigravity CLI (agy) 설치를 시작합니다 ===' -ForegroundColor Cyan; "
+        "irm https://antigravity.google/cli/install.ps1 | iex; "
+        "Write-Host ''; "
+        "Write-Host '설치가 완료되면 이 창에서 agy 를 실행해 Google 로그인을 1회 진행해 주세요.' -ForegroundColor Green; "
+        "Pause"
+    )
+    subprocess.Popen(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd],
+        creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
+    )
 
 
 def build_analysis_prompt(
@@ -144,10 +162,79 @@ def run_ai_analysis(
             )
         )
 
-    if settings.mode == "gemini_api":
+    if settings.mode in ("gemini_api", "api"):
         api_key = settings.gemini_api_key.strip()
+        provider = (settings.api_provider or "gemini").strip().lower()
         if not api_key:
-            raise ValueError("Gemini API 키가 설정되지 않았습니다. 상단 [환경설정(AI 연동)]에서 API 키를 입력해 주세요.")
+            raise ValueError("API 키가 설정되지 않았습니다. 상단 [환경설정]에서 제품/모델과 API 키를 입력해 주세요.")
+
+        if provider == "claude":
+            model = settings.gemini_model.strip() or "claude-opus-4-20250514"
+            url = "https://api.anthropic.com/v1/messages"
+            payload = json.dumps(
+                {
+                    "model": model,
+                    "max_tokens": 2048,
+                    "messages": [{"role": "user", "content": prompt}],
+                }
+            ).encode("utf-8")
+            req = urllib.request.Request(
+                url,
+                data=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "x-api-key": api_key,
+                    "anthropic-version": "2023-06-01",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="ignore")
+                raise RuntimeError(f"Claude API 오류 (HTTP {exc.code}): {detail[:300]}") from exc
+            except Exception as exc:
+                raise RuntimeError(f"Claude API 네트워크 호출 실패: {exc}") from exc
+            try:
+                text = "".join(b.get("text", "") for b in body.get("content", []) if b.get("type") == "text")
+            except Exception as exc:
+                raise RuntimeError(f"Claude API 응답 파싱 실패: {body}") from exc
+            return parse_recommendation(text)
+
+        if provider == "openai":
+            model = settings.gemini_model.strip() or "gpt-4o"
+            url = "https://api.openai.com/v1/chat/completions"
+            payload = json.dumps(
+                {
+                    "model": model,
+                    "messages": [{"role": "user", "content": prompt}],
+                }
+            ).encode("utf-8")
+            req = urllib.request.Request(
+                url,
+                data=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {api_key}",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="ignore")
+                raise RuntimeError(f"OpenAI API 오류 (HTTP {exc.code}): {detail[:300]}") from exc
+            except Exception as exc:
+                raise RuntimeError(f"OpenAI API 네트워크 호출 실패: {exc}") from exc
+            try:
+                text = body["choices"][0]["message"]["content"]
+            except Exception as exc:
+                raise RuntimeError(f"OpenAI API 응답 파싱 실패: {body}") from exc
+            return parse_recommendation(text)
+
+        # Default provider: Gemini (Google)
         model = settings.gemini_model.strip() or "gemini-2.5-flash"
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
         payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
@@ -172,9 +259,9 @@ def run_ai_analysis(
     if not agy_bin:
         raise RuntimeError(
             "이 PC에서 Antigravity CLI(agy)를 찾을 수 없습니다.\n"
-            "상단 [환경설정(AI 연동)]에서:\n"
+            "상단 [환경설정]에서:\n"
             "• agy.exe 경로를 직접 지정하거나,\n"
-            "• [Gemini API 키] 또는 [프롬프트 자동 복사] 모드로 전환해 사용해 주세요."
+            "• [외부 AI API 키] 또는 [프롬프트 자동 복사] 모드로 전환해 사용해 주세요."
         )
 
     try:

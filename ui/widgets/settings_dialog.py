@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QPushButton,
     QVBoxLayout,
@@ -17,26 +16,51 @@ from PySide6.QtWidgets import (
 
 from ai.ai_assistant import AiSettings, detect_agy_executable
 
+PROVIDER_MODELS: dict[str, list[str]] = {
+    "gemini": [
+        "gemini-2.5-flash",
+        "gemini-2.5-pro",
+        "gemini-2.0-flash",
+    ],
+    "claude": [
+        "claude-opus-4-20250514",
+        "claude-sonnet-4-20250514",
+        "claude-3-7-sonnet-20250219",
+    ],
+    "openai": [
+        "gpt-4o",
+        "o3-mini",
+        "gpt-4.1",
+    ],
+}
+
+PROVIDER_PLACEHOLDERS: dict[str, str] = {
+    "gemini": "AIza... (Gemini API 키 입력)",
+    "claude": "sk-ant-... (Claude API 키 입력)",
+    "openai": "sk-... (OpenAI API 키 입력)",
+}
+
 
 class SettingsDialog(QDialog):
-    """Modal dialog for configuring AI channel (Antigravity CLI / Gemini API / Clipboard) and Theme."""
+    """Modal dialog for configuring AI channel (Antigravity CLI / External AI API / Clipboard) and Theme."""
 
     def __init__(self, ai_settings: AiSettings, dark_mode: bool = False, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("환경설정 (AI 연동 및 테마)")
-        self.setMinimumWidth(480)
+        self.setWindowTitle("환경설정")
+        self.setMinimumWidth(540)
 
         layout = QVBoxLayout(self)
 
         # AI Backend Group
-        ai_group = QGroupBox("하이브리드 AI 정밀 분석 연동 설정 (방식 2)")
+        ai_group = QGroupBox("하이브리드 AI 정밀 분석 설정")
         form = QFormLayout(ai_group)
 
         self.mode_combo = QComboBox()
         self.mode_combo.addItem("통로 B (기본): 내 PC Antigravity CLI (agy) — 추가 비용 없음", "antigravity_cli")
-        self.mode_combo.addItem("통로 A (선택): Gemini API 키 직접 호출 — 타 PC 배포용", "gemini_api")
+        self.mode_combo.addItem("통로 A (선택): 외부 AI API 키 직접 호출 (Gemini / Claude / OpenAI)", "gemini_api")
         self.mode_combo.addItem("통로 C (오프라인): 분석 프롬프트 클립보드 자동 복사", "clipboard")
-        idx = self.mode_combo.findData(ai_settings.mode)
+        cur_mode = "gemini_api" if ai_settings.mode == "api" else ai_settings.mode
+        idx = self.mode_combo.findData(cur_mode)
         if idx >= 0:
             self.mode_combo.setCurrentIndex(idx)
         form.addRow("AI 연동 방식:", self.mode_combo)
@@ -52,19 +76,31 @@ class SettingsDialog(QDialog):
         agy_row.addWidget(btn_agy)
         form.addRow("Antigravity CLI 경로:", agy_row)
 
-        # Gemini API Key
+        # Row 1: AI Provider + Model selection (FIRST)
+        model_row = QHBoxLayout()
+        self.provider_combo = QComboBox()
+        self.provider_combo.addItem("Gemini (Google)", "gemini")
+        self.provider_combo.addItem("Claude (Anthropic)", "claude")
+        self.provider_combo.addItem("OpenAI (GPT)", "openai")
+        p_idx = self.provider_combo.findData((ai_settings.api_provider or "gemini").lower())
+        if p_idx >= 0:
+            self.provider_combo.setCurrentIndex(p_idx)
+
+        self.model_combo = QComboBox()
+        self.model_combo.setEditable(True)
+        self.model_combo.setMinimumWidth(230)
+        model_row.addWidget(self.provider_combo, stretch=1)
+        model_row.addWidget(self.model_combo, stretch=2)
+        form.addRow("AI 제품 / 모델:", model_row)
+
+        # Row 2: API Key (SECOND)
         self.api_key_edit = QLineEdit(ai_settings.gemini_api_key)
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.api_key_edit.setPlaceholderText("AIza... (통로 A 선택 시 필요)")
-        form.addRow("Gemini API 키:", self.api_key_edit)
+        form.addRow("API 키:", self.api_key_edit)
 
-        self.model_edit = QLineEdit(ai_settings.gemini_model or "gemini-2.5-flash")
-        form.addRow("Gemini 모델명:", self.model_edit)
+        self.provider_combo.currentIndexChanged.connect(self._on_provider_changed)
+        self._on_provider_changed(keep_model=ai_settings.gemini_model)
 
-        hint = QLabel("※ 원시 BLF 파일 전체는 전송하지 않으며, 요약표·상위 후보 통계·주행 메모만 전송됩니다.")
-        hint.setStyleSheet("color: #64748B; font-size: 8.5pt;")
-        hint.setWordWrap(True)
-        form.addRow("", hint)
         layout.addWidget(ai_group)
 
         # UI Theme Group
@@ -82,16 +118,33 @@ class SettingsDialog(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 
+    def _on_provider_changed(self, _index: int = 0, keep_model: str = "") -> None:
+        provider = str(self.provider_combo.currentData() or "gemini")
+        models = PROVIDER_MODELS.get(provider, PROVIDER_MODELS["gemini"])
+        self.model_combo.clear()
+        self.model_combo.addItems(models)
+        if keep_model:
+            self.model_combo.setCurrentText(keep_model)
+        self.api_key_edit.setPlaceholderText(PROVIDER_PLACEHOLDERS.get(provider, "API 키 입력"))
+
     def _browse_agy(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Antigravity CLI(agy) 실행 파일 선택", "", "Executable (*.exe *.cmd);;All (*.*)")
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Antigravity CLI(agy) 실행 파일 선택",
+            "",
+            "Executable (*.exe *.cmd);;All (*.*)",
+        )
         if path:
             self.agy_edit.setText(path)
 
     def get_values(self) -> tuple[AiSettings, bool]:
+        provider = str(self.provider_combo.currentData() or "gemini")
+        default_model = PROVIDER_MODELS.get(provider, ["gemini-2.5-flash"])[0]
         settings = AiSettings(
             mode=str(self.mode_combo.currentData()),
             agy_path=self.agy_edit.text().strip(),
+            api_provider=provider,
             gemini_api_key=self.api_key_edit.text().strip(),
-            gemini_model=self.model_edit.text().strip() or "gemini-2.5-flash",
+            gemini_model=self.model_combo.currentText().strip() or default_model,
         )
         return settings, bool(self.theme_combo.currentData())

@@ -48,15 +48,19 @@ QGroupBox {
     background-color: #FFFFFF;
     border: 1px solid #CBD5E1;
     border-radius: 6px;
-    margin-top: 10px;
-    padding: 12px 10px 10px 10px;
-    font-weight: 700;
-    color: #0D2137;
+    margin-top: 12px;
+    padding: 14px 10px 10px 10px;
+    font-weight: 800;
+    font-size: 10.5pt;
+    color: #0056B3;
 }
 QGroupBox::title {
     subcontrol-origin: margin;
     left: 10px;
-    padding: 0 5px;
+    padding: 0 6px;
+    color: #0056B3;
+    font-weight: 800;
+    font-size: 10.5pt;
 }
 QPushButton {
     background-color: #FFFFFF;
@@ -270,15 +274,19 @@ QGroupBox {
     background-color: #1E293B;
     border: 1px solid #334155;
     border-radius: 6px;
-    margin-top: 10px;
-    padding: 12px 10px 10px 10px;
-    font-weight: 700;
+    margin-top: 12px;
+    padding: 14px 10px 10px 10px;
+    font-weight: 800;
+    font-size: 10.5pt;
     color: #38BDF8;
 }
 QGroupBox::title {
     subcontrol-origin: margin;
     left: 10px;
-    padding: 0 5px;
+    padding: 0 6px;
+    color: #38BDF8;
+    font-weight: 800;
+    font-size: 10.5pt;
 }
 QPushButton {
     background-color: #334155;

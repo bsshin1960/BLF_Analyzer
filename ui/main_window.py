@@ -26,7 +26,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ai.ai_assistant import AiRecommendation, AiSettings, build_analysis_prompt, run_ai_analysis
+from ai.ai_assistant import (
+    AiRecommendation,
+    AiSettings,
+    build_analysis_prompt,
+    detect_agy_executable,
+    install_agy_cli_windows,
+    run_ai_analysis,
+)
 from core.blf_engine import BlfDataset, load_and_preprocess_blf
 from core.correlate_engine import CandidateResult, run_candidate_search
 from core.dbc_exporter import ConfirmedSignal
@@ -79,13 +86,14 @@ def _run_blf_pipeline(
     obd_dbc_path: str,
     use_skill: bool,
     use_mcp: bool,
+    use_api: bool = False,
     progress_cb=None,
 ) -> tuple[Optional[BlfDataset], Optional[McpAnalysisReport]]:
     ds: Optional[BlfDataset] = None
     mcp_rep: Optional[McpAnalysisReport] = None
 
-    # Load BLF dataset (always needed for Skill and for MCP entropy fallback)
-    if use_skill or use_mcp:
+    # Load BLF dataset (always needed for Skill, MCP entropy fallback, or API summary)
+    if use_skill or use_mcp or use_api:
         def cb_skill(pct: int, msg: str) -> None:
             if progress_cb:
                 scaled = int(pct * 0.55) if use_mcp else pct
@@ -138,6 +146,7 @@ class MainWindow(QMainWindow):
                 ai_cfg = AiSettings(
                     mode=data.get("mode", "antigravity_cli"),
                     agy_path=data.get("agy_path", ""),
+                    api_provider=data.get("api_provider", "gemini"),
                     gemini_api_key=data.get("gemini_api_key", ""),
                     gemini_model=data.get("gemini_model", "gemini-2.5-flash"),
                 )
@@ -179,7 +188,7 @@ class MainWindow(QMainWindow):
         btn_save.clicked.connect(self._save_project)
         tb.addWidget(btn_save)
 
-        btn_cfg = QPushButton("환경설정 (AI 연동)")
+        btn_cfg = QPushButton("환경설정")
         btn_cfg.setToolTip("AI 정밀 분석 연동 방식(Antigravity CLI / Gemini API 키 / 클립보드 복사)과 화면 테마를 설정합니다.")
         btn_cfg.clicked.connect(self._open_settings)
         tb.addWidget(btn_cfg)
@@ -274,8 +283,9 @@ class MainWindow(QMainWindow):
         ai_lay.setContentsMargins(0, 0, 0, 0)
         ai_lay.setSpacing(0)
 
-        hdr = QLabel("AI 정밀 분석 도우미 (Hybrid)")
+        hdr = QLabel("AI 정밀 분석 도우미")
         hdr.setObjectName("AiHeader")
+        hdr.setAlignment(Qt.AlignmentFlag.AlignCenter)
         ai_lay.addWidget(hdr)
 
         inner = QWidget()
@@ -332,9 +342,12 @@ class MainWindow(QMainWindow):
         sb.addPermanentWidget(self.progress)
 
     def _update_ai_badge(self) -> None:
+        prov_names = {"gemini": "Gemini", "claude": "Claude", "openai": "OpenAI"}
+        prov = prov_names.get((self._ai_settings.api_provider or "gemini").lower(), "API")
         labels = {
             "antigravity_cli": "연동 모드: Antigravity CLI (추가 비용 없음)",
-            "gemini_api": f"연동 모드: Gemini API ({self._ai_settings.gemini_model})",
+            "gemini_api": f"연동 모드: {prov} API ({self._ai_settings.gemini_model})",
+            "api": f"연동 모드: {prov} API ({self._ai_settings.gemini_model})",
             "clipboard": "연동 모드: 프롬프트 클립보드 자동 복사",
         }
         self.ai_mode_badge.setText(labels.get(self._ai_settings.mode, self._ai_settings.mode))
@@ -406,11 +419,13 @@ class MainWindow(QMainWindow):
         max_seconds: Optional[float],
         use_skill: bool = True,
         use_mcp: bool = True,
+        use_api: bool = False,
     ) -> None:
         if self._worker and self._worker.isRunning():
             return
         obd_dbc = get_resource_path(os.path.join("assets", "obd2-dbc", "OBD-v4.4.dbc"))
-        mode_lbl = "Skill + MCP" if (use_skill and use_mcp) else ("Skill" if use_skill else "MCP")
+        modes = [m for m, on in (("Skill", use_skill), ("MCP", use_mcp), ("API", use_api)) if on]
+        mode_lbl = " + ".join(modes) if modes else "Skill"
         self._set_busy(True, f"BLF 분석 실행 중 ({mode_lbl})...")
         self.progress.setValue(0)
 
@@ -422,6 +437,7 @@ class MainWindow(QMainWindow):
             obd_dbc,
             use_skill,
             use_mcp,
+            use_api,
             pass_progress=True,
         )
         self._worker.progress.connect(self._on_progress)
@@ -535,6 +551,32 @@ class MainWindow(QMainWindow):
             QApplication.clipboard().setText(prompt)
             rec = run_ai_analysis(self._ai_settings, prompt)
             self._on_ai_finished(rec)
+            return
+
+        if self._ai_settings.mode == "antigravity_cli" and not detect_agy_executable(self._ai_settings.agy_path):
+            ans = QMessageBox.question(
+                self,
+                "Antigravity CLI 미설치",
+                "Antigravity CLI 프로그램이 설치되어 있지 않습니다.\n\n제가 다운로드 받아 설치할까요?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.Yes,
+            )
+            if ans == QMessageBox.StandardButton.Yes:
+                try:
+                    install_agy_cli_windows()
+                    self.ai_output.setPlainText(
+                        "Antigravity CLI(agy) 설치 창을 열었습니다.\n"
+                        "설치 완료 후 터미널에서 `agy`를 1회 실행해 Google 로그인을 마치면 바로 사용하실 수 있습니다."
+                    )
+                    self.lbl_status.setText("상태: Antigravity CLI 설치 진행 중...")
+                except Exception as exc:
+                    QMessageBox.warning(self, "설치 시작 실패", f"설치 창을 열지 못했습니다:\n{exc}")
+            else:
+                self.ai_output.setPlainText(
+                    "Antigravity CLI 프로그램이 설치되어 있지 않습니다.\n"
+                    "상단 [환경설정]에서 외부 AI API 키 또는 프롬프트 클립보드 자동 복사 모드로 전환해 사용하실 수 있습니다."
+                )
+                self.lbl_status.setText("상태: Antigravity CLI 미설치")
             return
 
         self._set_busy(True, "AI 정밀 분석 요청 중...")

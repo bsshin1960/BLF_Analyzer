@@ -47,8 +47,8 @@ def _make_kpi_card(title: str, tooltip: str, value: str = "-") -> tuple[QFrame, 
 class TabPreprocess(QWidget):
     """Tab 1: Select BLF file, choose Skill and/or MCP engines, and inspect decoded + candidate + MCP results."""
 
-    # path, channels, max_seconds, use_skill, use_mcp
-    request_load_blf = Signal(str, list, object, bool, bool)
+    # path, channels, max_seconds, use_skill, use_mcp, use_api
+    request_load_blf = Signal(str, list, object, bool, bool, bool)
 
     def __init__(self, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -63,7 +63,7 @@ class TabPreprocess(QWidget):
 
         # ---- Left Beginner-Friendly Step Cards ----
         left = QWidget()
-        left.setMaximumWidth(335)
+        left.setMaximumWidth(360)
         left_lay = QVBoxLayout(left)
         left_lay.setContentsMargins(0, 0, 4, 0)
         left_lay.setSpacing(8)
@@ -84,34 +84,45 @@ class TabPreprocess(QWidget):
         f_lay.addLayout(row_f)
         left_lay.addWidget(grp_file)
 
-        # Card 2: Engine selection (Skill / MCP)
-        grp_eng = QGroupBox("② 분석 엔진 선택 (Skill / MCP)")
+        # Card 2: Engine selection (Skill / MCP / API)
+        grp_eng = QGroupBox("② 분석 엔진 선택 (Skill/MCP/API)")
         grp_eng.setToolTip(
             "BLF 파일을 해석할 분석 엔진을 선택합니다.\n"
-            "• Skill 엔진(기본): J1939/OBD-II 표준 신호 분리 및 노이즈(정적/카운터/CRC) 제거 (약 4초)\n"
-            "• MCP 정밀 엔진(확장): 8바이트 초과 장문 멀티패킷 재조립, 버스 건전성·엔트로피 정밀 진단 (약 10~15초 추가)"
+            "• Skill 엔진: J1939/OBD-II 표준 신호 분리 및 노이즈(정적/카운터/CRC) 제거\n"
+            "• MCP 정밀: 8바이트 초과 장문 멀티패킷 재조립, 버스 건전성·엔트로피 정밀 진단\n"
+            "• API 엔진: AI API 기반 보조 분석 선택"
         )
         e_lay = QVBoxLayout(grp_eng)
+        e_row = QHBoxLayout()
+        e_row.setSpacing(10)
 
-        self.chk_skill = QCheckBox("Skill 엔진 (sbsskill-canre · 기본)")
+        self.chk_skill = QCheckBox("Skill 엔진")
         self.chk_skill.setChecked(True)
         self.chk_skill.setToolTip(
             "J1939 표준 31종 및 OBD-II 신호를 자동 디코딩하고,\n"
             "정적·카운터·CRC 바이트를 제거해 2~5단계 분석을 준비합니다. (약 4초)"
         )
-        self.chk_mcp = QCheckBox("MCP 정밀 엔진 (canbus-mcp · 확장)")
+        self.chk_mcp = QCheckBox("MCP 정밀")
         self.chk_mcp.setChecked(True)
         self.chk_mcp.setToolTip(
             "J1939 멀티패킷(8바이트 초과 장문), 버스 건전성(에러·부하),\n"
             "미지 프레임 엔트로피 구조를 추가로 정밀 분석합니다. (약 10~15초 추가)"
         )
-        e_lay.addWidget(self.chk_skill)
-        e_lay.addWidget(self.chk_mcp)
+        self.chk_api = QCheckBox("API 엔진")
+        self.chk_api.setChecked(False)
+        self.chk_api.setToolTip(
+            "AI API(Gemini 등) 연동 엔진을 선택해 함께 사용합니다."
+        )
+        e_row.addWidget(self.chk_skill)
+        e_row.addWidget(self.chk_mcp)
+        e_row.addWidget(self.chk_api)
+        e_row.addStretch()
+        e_lay.addLayout(e_row)
 
-        eng_hint = QLabel("※ 두 엔진을 모두 체크하면 Skill과 MCP 결과를 한 번에 비교할 수 있습니다.")
+        eng_hint = QLabel("※ 원하는 분석 엔진(Skill / MCP / API)을 자유롭게 선택해 실행할 수 있습니다.")
         eng_hint.setStyleSheet("color: #475569; font-size: 8.2pt;")
         eng_hint.setWordWrap(True)
-        eng_hint.setToolTip("초보자는 두 엔진을 모두 체크한 기본 상태 그대로 실행하는 것을 권장합니다.")
+        eng_hint.setToolTip("기본값은 Skill 엔진 + MCP 정밀이며, 필요 시 API 엔진을 추가로 선택할 수 있습니다.")
         e_lay.addWidget(eng_hint)
         left_lay.addWidget(grp_eng)
 
@@ -258,8 +269,8 @@ class TabPreprocess(QWidget):
             self._channel_checks[ch] = chk
 
     def _emit_load(self) -> None:
-        if not self.chk_skill.isChecked() and not self.chk_mcp.isChecked():
-            QMessageBox.warning(self, "엔진 선택 필요", "Skill 엔진 또는 MCP 정밀 엔진 중 최소 1개 이상을 선택해 주세요.")
+        if not self.chk_skill.isChecked() and not self.chk_mcp.isChecked() and not self.chk_api.isChecked():
+            QMessageBox.warning(self, "엔진 선택 필요", "Skill, MCP, API 엔진 중 최소 1개 이상을 선택해 주세요.")
             return
         path = self.path_edit.text().strip()
         if not path or not os.path.isfile(path):
@@ -275,6 +286,7 @@ class TabPreprocess(QWidget):
             float(max_sec) if max_sec > 0 else None,
             self.chk_skill.isChecked(),
             self.chk_mcp.isChecked(),
+            self.chk_api.isChecked(),
         )
 
     def populate_dataset(self, ds: BlfDataset) -> None:
