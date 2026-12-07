@@ -562,15 +562,17 @@ class MainWindow(QMainWindow):
                 QMessageBox.StandardButton.Yes,
             )
             if ans == QMessageBox.StandardButton.Yes:
-                try:
-                    install_agy_cli_windows()
-                    self.ai_output.setPlainText(
-                        "Antigravity CLI(agy) 설치 창을 열었습니다.\n"
-                        "설치 완료 후 터미널에서 `agy`를 1회 실행해 Google 로그인을 마치면 바로 사용하실 수 있습니다."
-                    )
-                    self.lbl_status.setText("상태: Antigravity CLI 설치 진행 중...")
-                except Exception as exc:
-                    QMessageBox.warning(self, "설치 시작 실패", f"설치 창을 열지 못했습니다:\n{exc}")
+                self.ai_output.setPlainText(
+                    "⏳ Antigravity CLI(agy)를 다운로드하여 설치 중입니다...\n"
+                    "설치가 완료될 때까지 잠시만 기다려 주세요."
+                )
+                self._set_busy(True, "Antigravity CLI 설치 중...")
+                self.progress.setRange(0, 0)
+                self._worker = TaskWorker(install_agy_cli_windows, pass_progress=True)
+                self._worker.progress.connect(self._on_progress)
+                self._worker.finished_ok.connect(self._on_agy_install_finished)
+                self._worker.failed.connect(self._on_worker_error)
+                self._worker.start()
             else:
                 self.ai_output.setPlainText(
                     "Antigravity CLI 프로그램이 설치되어 있지 않습니다.\n"
@@ -585,6 +587,24 @@ class MainWindow(QMainWindow):
         self._worker.finished_ok.connect(self._on_ai_finished)
         self._worker.failed.connect(self._on_worker_error)
         self._worker.start()
+
+    def _on_agy_install_finished(self, agy_path: str) -> None:
+        self.progress.setRange(0, 100)
+        self.progress.setValue(100)
+        self._ai_settings.agy_path = agy_path
+        self._save_settings()
+        self._set_busy(False, "Antigravity CLI 설치 완료")
+        self.ai_output.setPlainText(
+            f"✅ Antigravity CLI 설치가 완료되었습니다!\n"
+            f"설치 경로: {agy_path}\n\n"
+            f"이제 [AI 정밀 분석 요청] 버튼을 눌러 바로 사용하실 수 있습니다.\n"
+            f"(최초 1회 Google 로그인이 필요하면 터미널에서 `agy`를 실행해 로그인해 주세요.)"
+        )
+        QMessageBox.information(
+            self,
+            "설치 완료",
+            f"Antigravity CLI 설치가 완료되었습니다!\n\n경로: {agy_path}\n이제 [AI 정밀 분석 요청]을 바로 사용하실 수 있습니다.",
+        )
 
     def _on_ai_finished(self, rec: AiRecommendation) -> None:
         self.progress.setRange(0, 100)

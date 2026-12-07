@@ -47,8 +47,10 @@ def detect_agy_executable(custom_path: str = "") -> Optional[str]:
     found = shutil.which("agy")
     if found:
         return found
-    # Common Windows install locations
+    # Common Windows install locations (including official install.ps1 paths)
     candidates = [
+        os.path.expandvars(r"%USERPROFILE%\.gemini\bin\agy.exe"),
+        os.path.expandvars(r"%LOCALAPPDATA%\agy\bin\agy.exe"),
         os.path.expandvars(r"%USERPROFILE%\.local\bin\agy.exe"),
         os.path.expandvars(r"%USERPROFILE%\.antigravity\bin\agy.exe"),
         os.path.expandvars(r"%LOCALAPPDATA%\Programs\antigravity\agy.exe"),
@@ -61,18 +63,30 @@ def detect_agy_executable(custom_path: str = "") -> Optional[str]:
     return None
 
 
-def install_agy_cli_windows() -> None:
-    """Launch PowerShell installer for Antigravity CLI (`agy`) in a visible console window."""
-    cmd = (
-        "Write-Host '=== Antigravity CLI (agy) 설치를 시작합니다 ===' -ForegroundColor Cyan; "
-        "irm https://antigravity.google/cli/install.ps1 | iex; "
-        "Write-Host ''; "
-        "Write-Host '설치가 완료되면 이 창에서 agy 를 실행해 Google 로그인을 1회 진행해 주세요.' -ForegroundColor Green; "
-        "Pause"
-    )
-    subprocess.Popen(
+def install_agy_cli_windows(progress_cb=None) -> str:
+    """Download and install Antigravity CLI (`agy`) via PowerShell and return installed path."""
+    if progress_cb:
+        progress_cb(10, "Antigravity CLI 다운로드 및 설치 중...")
+    cmd = "irm https://antigravity.google/cli/install.ps1 | iex"
+    proc = subprocess.run(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd],
-        creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=300,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    if progress_cb:
+        progress_cb(90, "Antigravity CLI 설치 경로 확인 중...")
+    installed = detect_agy_executable()
+    if installed:
+        if progress_cb:
+            progress_cb(100, "Antigravity CLI 설치 완료")
+        return installed
+    detail = (proc.stderr or proc.stdout or "").strip()
+    raise RuntimeError(
+        f"Antigravity CLI 설치 후 실행 파일을 찾지 못했습니다 (종료 코드 {proc.returncode}).\n{detail[:400]}"
     )
 
 
