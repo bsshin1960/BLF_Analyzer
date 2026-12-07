@@ -30,11 +30,8 @@ from core.mcp_bridge import McpAnalysisReport
 
 
 def _make_step_card(num: str, title: str, tooltip: str) -> tuple[QFrame, QVBoxLayout]:
-    """Create a white card with a bold blue circular number badge and bold blue title."""
+    """Create a theme-aware card with a bold blue circular number badge and bold title."""
     card = QFrame()
-    card.setStyleSheet(
-        "QFrame#StepCard { background-color: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 6px; }"
-    )
     card.setObjectName("StepCard")
     card.setToolTip(tooltip)
     lay = QVBoxLayout(card)
@@ -53,9 +50,7 @@ def _make_step_card(num: str, title: str, tooltip: str) -> tuple[QFrame, QVBoxLa
         "font-weight: 900; font-size: 10pt; border: none;"
     )
     lbl_title = QLabel(title)
-    lbl_title.setStyleSheet(
-        "color: #0056D6; font-weight: 800; font-size: 10.5pt; background-color: transparent; border: none;"
-    )
+    lbl_title.setObjectName("StepCardTitle")
     hdr_row.addWidget(badge)
     hdr_row.addWidget(lbl_title)
     hdr_row.addStretch()
@@ -70,9 +65,9 @@ def _make_kpi_card(title: str, tooltip: str, value: str = "-") -> tuple[QFrame, 
     lay = QVBoxLayout(card)
     lay.setContentsMargins(8, 6, 8, 6)
     lbl_t = QLabel(title)
-    lbl_t.setStyleSheet("color: #64748B; font-size: 8.5pt; font-weight: 600;")
+    lbl_t.setObjectName("KpiTitle")
     lbl_v = QLabel(value)
-    lbl_v.setStyleSheet("color: #0D2137; font-size: 13pt; font-weight: 700;")
+    lbl_v.setObjectName("KpiValue")
     lay.addWidget(lbl_t)
     lay.addWidget(lbl_v)
     return card, lbl_v
@@ -240,7 +235,7 @@ class TabPreprocess(QWidget):
         mcp_lay.setContentsMargins(6, 6, 6, 6)
 
         self.mcp_status_lbl = QLabel("MCP 정밀 엔진을 체크하고 [1단계 BLF 분석 실행]을 누르면 멀티패킷·버스건전성·엔트로피 분석 결과가 표시됩니다.")
-        self.mcp_status_lbl.setStyleSheet("color: #0E7490; font-weight: 600;")
+        self.mcp_status_lbl.setObjectName("McpStatus")
         self.mcp_status_lbl.setWordWrap(True)
         mcp_lay.addWidget(self.mcp_status_lbl)
 

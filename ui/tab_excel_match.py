@@ -50,6 +50,7 @@ class TabExcelMatch(QWidget):
         self._dataset: Optional[BlfDataset] = None
         self._rows: list[MatchRow] = []
         self._src_sheet: str = ""
+        self._dark_mode: bool = False
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -117,14 +118,11 @@ class TabExcelMatch(QWidget):
         sum_row = QHBoxLayout()
         sum_row.setSpacing(8)
         self.summary_lbl = QLabel("1단계에서 BLF를 로드한 뒤, 찾을 항목 파일을 선택해 일괄 매칭을 실행하세요.")
-        self.summary_lbl.setStyleSheet("color: #0D2137; font-weight: 700; padding: 2px 4px;")
+        self.summary_lbl.setObjectName("SummaryLabel")
         sum_row.addWidget(self.summary_lbl)
 
         self.badge_match = QLabel("일치 항목 : 0건")
-        self.badge_match.setStyleSheet(
-            "background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; "
-            "border-radius: 4px; padding: 3px 10px; font-weight: 700;"
-        )
+        self.badge_match.setObjectName("BadgeMatch")
         self.badge_match.setToolTip(
             "[일치 항목 — 확정 완료]\n"
             "국제 표준(SAE J1939 / OBD-II) 디코딩 또는 자동 상관매칭을 통해\n"
@@ -133,10 +131,7 @@ class TabExcelMatch(QWidget):
         )
 
         self.badge_est = QLabel("추정 항목 : 0건")
-        self.badge_est.setStyleSheet(
-            "background: #F0F9FF; color: #0369A1; border: 1px solid #BAE6FD; "
-            "border-radius: 4px; padding: 3px 10px; font-weight: 700;"
-        )
+        self.badge_est.setObjectName("BadgeEst")
         self.badge_est.setToolTip(
             "[추정 항목 — 3·4단계 정밀 확인 필요]\n"
             "제조사 전용(Proprietary) 신호로, BLF 안에서 후보 CAN ID와 움직이는 바이트를 압축한 상태입니다.\n"
@@ -144,10 +139,7 @@ class TabExcelMatch(QWidget):
         )
 
         self.badge_static = QLabel("변화 없음 : 0건")
-        self.badge_static.setStyleSheet(
-            "background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; "
-            "border-radius: 4px; padding: 3px 10px; font-weight: 700;"
-        )
+        self.badge_static.setObjectName("BadgeStatic")
         self.badge_static.setToolTip(
             "[변화 없음 — 로그 녹화 중 이벤트 미발생(정상)]\n"
             "해당 CAN ID가 BLF에 존재하지만 녹화 중 고장/스위치 작동 등이 발생하지 않아\n"
@@ -156,10 +148,7 @@ class TabExcelMatch(QWidget):
         )
 
         self.badge_miss = QLabel("미검출 : 0건")
-        self.badge_miss.setStyleSheet(
-            "background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; "
-            "border-radius: 4px; padding: 3px 10px; font-weight: 700;"
-        )
+        self.badge_miss.setObjectName("BadgeMiss")
         self.badge_miss.setToolTip(
             "[미검출 — BLF 로그 내 해당 CAN ID 없음]\n"
             "엑셀에 기재된 수작업 CAN ID가 현재 BLF 파일의 어떤 채널에서도 발견되지 않은 항목입니다.\n"
@@ -185,6 +174,45 @@ class TabExcelMatch(QWidget):
 
     def set_dataset(self, ds: BlfDataset) -> None:
         self._dataset = ds
+
+    def set_dark_mode(self, dark: bool) -> None:
+        self._dark_mode = dark
+        if self._rows:
+            self._restyle_status_cells()
+
+    def _apply_status_cell_style(self, item: QTableWidgetItem, txt: str) -> None:
+        if self._dark_mode:
+            if "완전 일치" in txt or "자동 검출" in txt or "자동 추정" in txt:
+                item.setBackground(QColor("#064E3B"))
+                item.setForeground(QColor("#6EE7B7"))
+            elif "일치" in txt or "후보" in txt:
+                item.setBackground(QColor("#0C4A6E"))
+                item.setForeground(QColor("#7DD3FC"))
+            elif "정적" in txt:
+                item.setBackground(QColor("#78350F"))
+                item.setForeground(QColor("#FDE68A"))
+            else:
+                item.setBackground(QColor("#7F1D1D"))
+                item.setForeground(QColor("#FCA5A5"))
+        else:
+            if "완전 일치" in txt or "자동 검출" in txt or "자동 추정" in txt:
+                item.setBackground(QColor("#ECFDF5"))
+                item.setForeground(QColor("#047857"))
+            elif "일치" in txt or "후보" in txt:
+                item.setBackground(QColor("#F0F9FF"))
+                item.setForeground(QColor("#0369A1"))
+            elif "정적" in txt:
+                item.setBackground(QColor("#FFFBEB"))
+                item.setForeground(QColor("#B45309"))
+            else:
+                item.setBackground(QColor("#FEF2F2"))
+                item.setForeground(QColor("#B91C1C"))
+
+    def _restyle_status_cells(self) -> None:
+        for r_i in range(self.tbl.rowCount()):
+            item = self.tbl.item(r_i, 9)
+            if item is not None:
+                self._apply_status_cell_style(item, item.text())
 
     def _browse_xlsx(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "항목 파일 선택", "", "Excel / CSV (*.xlsx *.csv);;All (*.*)")
@@ -249,18 +277,7 @@ class TabExcelMatch(QWidget):
                 if c_i in (0, 1, 2, 4, 5, 6, 9):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 if c_i == 9:
-                    if "완전 일치" in txt or "자동 검출" in txt or "자동 추정" in txt:
-                        item.setBackground(QColor("#ECFDF5"))
-                        item.setForeground(QColor("#047857"))
-                    elif "일치" in txt or "후보" in txt:
-                        item.setBackground(QColor("#F0F9FF"))
-                        item.setForeground(QColor("#0369A1"))
-                    elif "정적" in txt:
-                        item.setBackground(QColor("#FFFBEB"))
-                        item.setForeground(QColor("#B45309"))
-                    else:
-                        item.setBackground(QColor("#FEF2F2"))
-                        item.setForeground(QColor("#B91C1C"))
+                    self._apply_status_cell_style(item, txt)
                 self.tbl.setItem(r_i, c_i, item)
         self.tbl.resizeColumnsToContents()
 

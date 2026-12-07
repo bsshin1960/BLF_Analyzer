@@ -35,16 +35,24 @@ class SignalPlotWidget(QWidget):
         self.legend = self.plot.addLegend(offset=(12, 10))
         layout.addWidget(self.plot)
 
+        self._dark = False
         self._last_data: dict = {}
 
     def set_dark_mode(self, dark: bool) -> None:
+        self._dark = dark
         bg = "#0F172A" if dark else "#FFFFFF"
         fg = "#E2E8F0" if dark else "#0D2137"
+        lbl_fg = "#CBD5E1" if dark else "#334155"
         self.plot.setBackground(bg)
         self.plot.getAxis("bottom").setPen(fg)
         self.plot.getAxis("left").setPen(fg)
         self.plot.getAxis("bottom").setTextPen(fg)
         self.plot.getAxis("left").setTextPen(fg)
+        title = self._last_data.get("title", "시계열 파형 비교")
+        y_label = self._last_data.get("y_label", "Value")
+        self.plot.setTitle(title, color=fg, size="10.5pt")
+        self.plot.setLabel("bottom", "Time (s)", color=lbl_fg)
+        self.plot.setLabel("left", y_label, color=lbl_fg)
 
     def clear_plot(self) -> None:
         self.plot.clear()
@@ -66,8 +74,11 @@ class SignalPlotWidget(QWidget):
         """Render reference and candidate curves with optional 80%/20% holdout shading."""
         self.plot.clear()
         self.legend = self.plot.addLegend(offset=(12, 10))
-        self.plot.setTitle(title, color="#0D2137", size="10.5pt")
-        self.plot.setLabel("left", y_label, color="#334155")
+        title_fg = "#E2E8F0" if self._dark else "#0D2137"
+        lbl_fg = "#CBD5E1" if self._dark else "#334155"
+        self.plot.setTitle(title, color=title_fg, size="10.5pt")
+        self.plot.setLabel("bottom", "Time (s)", color=lbl_fg)
+        self.plot.setLabel("left", y_label, color=lbl_fg)
 
         # Downsample if very dense for instant UI responsiveness
         if cand_t.size > 15000:

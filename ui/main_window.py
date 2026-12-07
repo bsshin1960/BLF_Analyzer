@@ -214,6 +214,7 @@ class MainWindow(QMainWindow):
             app.setStyleSheet(DARK_QSS if self._dark_mode else LIGHT_QSS)
         self.tab_correlate.plot_widget.set_dark_mode(self._dark_mode)
         self.tab_validate.plot_widget.set_dark_mode(self._dark_mode)
+        self.tab_excel.set_dark_mode(self._dark_mode)
 
     # ---------- UI Construction ----------
     def _build_toolbar(self) -> None:
