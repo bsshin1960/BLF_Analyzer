@@ -1,17 +1,28 @@
 @echo off
 chcp 65001 >nul
 echo ============================================================
-echo  BLF CAN Reverse Engineering Studio (.exe) Build Script
+echo  BLF CAN Reverse Engineering Studio (--onedir) Build Script
 echo ============================================================
 cd /d "%~dp0"
 
-python -m PyInstaller --noconfirm --clean --windowed --onefile ^
+python -m PyInstaller --noconfirm --clean --windowed --onedir ^
   --name "BLF_CAN_RE_Studio" ^
   --add-data "assets;assets" ^
   --hidden-import "can.io.blf" ^
   --hidden-import "pyqtgraph" ^
   --hidden-import "cantools" ^
   --hidden-import "openpyxl" ^
+  --exclude-module torch ^
+  --exclude-module tensorflow ^
+  --exclude-module onnxruntime ^
+  --exclude-module scipy ^
+  --exclude-module numba ^
+  --exclude-module llvmlite ^
+  --exclude-module sklearn ^
+  --exclude-module cv2 ^
+  --exclude-module IPython ^
+  --exclude-module jupyter ^
+  --exclude-module pytest ^
   --exclude-module PyQt6 ^
   --exclude-module PyQt5 ^
   --exclude-module tkinter ^
@@ -43,5 +54,5 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo.
-echo [OK] Build complete: dist\BLF_CAN_RE_Studio.exe
+echo [OK] Build complete: dist\BLF_CAN_RE_Studio\BLF_CAN_RE_Studio.exe
 pause
