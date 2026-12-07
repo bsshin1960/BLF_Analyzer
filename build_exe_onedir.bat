@@ -1,12 +1,12 @@
 @echo off
 chcp 65001 >nul
 echo ============================================================
-echo  BLF CAN Reverse Engineering Studio (--onedir) Build Script
+echo  BLF Analyzer (--onedir) Build Script
 echo ============================================================
 cd /d "%~dp0"
 
 python -m PyInstaller --noconfirm --clean --windowed --onedir ^
-  --name "BLF_CAN_RE_Studio" ^
+  --name "BLF_Analyzer_onedir" ^
   --add-data "assets;assets" ^
   --hidden-import "can.io.blf" ^
   --hidden-import "pyqtgraph" ^
@@ -53,6 +53,13 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b 1
 )
 
+if exist "_internal" rmdir /s /q "_internal"
+move /y "dist\BLF_Analyzer_onedir\BLF_Analyzer_onedir.exe" "BLF_Analyzer_onedir.exe" >nul
+move /y "dist\BLF_Analyzer_onedir\_internal" "_internal" >nul
+if exist "dist\BLF_Analyzer_onedir" rmdir /s /q "dist\BLF_Analyzer_onedir"
+if exist "build" rmdir /s /q "build"
+if exist "BLF_Analyzer_onedir.spec" del /f /q "BLF_Analyzer_onedir.spec"
+
 echo.
-echo [OK] Build complete: dist\BLF_CAN_RE_Studio\BLF_CAN_RE_Studio.exe
+echo [OK] Build complete: BLF_Analyzer_onedir.exe + _internal\ (root folder)
 pause

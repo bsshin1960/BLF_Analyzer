@@ -16,6 +16,7 @@ ENV/
 # PyInstaller / Build artifacts
 build/
 dist/
+_internal/
 *.exe
 *.spec
 
