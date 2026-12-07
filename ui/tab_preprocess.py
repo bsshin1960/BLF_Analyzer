@@ -339,7 +339,9 @@ class TabPreprocess(QWidget):
             self.tbl_std.setRowCount(len(std_groups))
             for r_i, ((proto, ch, cid, pgn, sig, unit), sub) in enumerate(std_groups):
                 id_pgn = f"{cid} (PGN {pgn})" if pgn != "" else cid
-                vals = [str(proto), f"CH{ch}", id_pgn, str(sig), f"{sub['value'].min():.2f}", f"{sub['value'].max():.2f}", str(unit)]
+                sig_str = str(sig)
+                disp_sig = sig_str.split("_", 1)[1] if "_" in sig_str else sig_str
+                vals = [str(proto), f"CH{ch}", id_pgn, disp_sig, f"{sub['value'].min():.2f}", f"{sub['value'].max():.2f}", str(unit)]
                 for c_i, txt in enumerate(vals):
                     item = QTableWidgetItem(txt)
                     if c_i in (0, 1, 4, 5, 6):

@@ -30,12 +30,12 @@ from core.excel_matcher import MatchRow, export_match_sheet_to_excel, list_excel
 
 # Standard J1939 signal DBC definitions: (keywords, en_name, pgn, start_bit, len, endian, signed, scale, offset, unit)
 J1939_DBC_SPECS = [
-    (("pto상태", "ptostate", "pto"), ("CCVS1_PTOState", 65265, 48, 5, "intel", False, 1.0, 0.0, "state")),
-    (("주차브레이크", "파킹브레이크", "parkingbrake", "parking"), ("CCVS1_ParkingBrake", 65265, 2, 2, "intel", False, 1.0, 0.0, "state")),
-    (("차속", "vehiclespeed", "wheelspeed"), ("CCVS1_VehicleSpeed", 65265, 8, 16, "intel", False, 1.0 / 256.0, 0.0, "km/h")),
-    (("액셀", "악셀", "가속페달", "accelpedal", "accel"), ("EEC2_AccelPedalPos", 61443, 8, 8, "intel", False, 0.4, 0.0, "%")),
-    (("엔진속도", "엔진회전", "enginespeed", "enginerpm"), ("EEC1_EngineSpeed", 61444, 24, 16, "intel", False, 0.125, 0.0, "rpm")),
-    (("연료소모", "연료소비", "fuelrate", "fuelconsumption"), ("LFE1_FuelRate", 65266, 0, 16, "intel", False, 0.05, 0.0, "L/h")),
+    (("pto상태", "ptostate", "pto"), ("PTOState", 65265, 48, 5, "intel", False, 1.0, 0.0, "state")),
+    (("주차브레이크", "파킹브레이크", "parkingbrake", "parking"), ("ParkingBrake", 65265, 2, 2, "intel", False, 1.0, 0.0, "state")),
+    (("차속", "vehiclespeed", "wheelspeed"), ("VehicleSpeed", 65265, 8, 16, "intel", False, 1.0 / 256.0, 0.0, "km/h")),
+    (("액셀", "악셀", "가속페달", "accelpedal", "accel"), ("AccelPedalPos", 61443, 8, 8, "intel", False, 0.4, 0.0, "%")),
+    (("엔진속도", "엔진회전", "enginespeed", "enginerpm"), ("EngineSpeed", 61444, 24, 16, "intel", False, 0.125, 0.0, "rpm")),
+    (("연료소모", "연료소비", "fuelrate", "fuelconsumption"), ("FuelRate", 65266, 0, 16, "intel", False, 0.05, 0.0, "L/h")),
 ]
 
 

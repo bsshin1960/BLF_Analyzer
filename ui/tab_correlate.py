@@ -205,12 +205,18 @@ class TabCorrelate(QWidget):
         self._dataset = ds
         self.std_sig_combo.clear()
         if not ds.standard_df.empty:
+            varying: list[tuple[str, str]] = []
+            constant: list[tuple[str, str]] = []
             for sig in ds.standard_df["signal"].unique():
+                sig_str = str(sig)
+                disp = sig_str.split("_", 1)[1] if "_" in sig_str else sig_str
                 sub = ds.standard_df[ds.standard_df["signal"] == sig]
                 if sub["value"].std() > 1e-6:
-                    self.std_sig_combo.addItem(f"{sig} (변동 있음)", sig)
+                    varying.append((f"{disp} (변동 있음)", sig_str))
                 else:
-                    self.std_sig_combo.addItem(f"{sig} (일정값)", sig)
+                    constant.append((f"{disp} (일정값)", sig_str))
+            for label, raw_sig in varying + constant:
+                self.std_sig_combo.addItem(label, raw_sig)
             self.rb_std.setChecked(True)
         else:
             self.rb_csv.setChecked(True)

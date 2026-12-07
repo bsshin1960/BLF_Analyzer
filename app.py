@@ -16,7 +16,7 @@ def main() -> int:
     app.setFont(QFont("Malgun Gothic", 9))
 
     win = MainWindow()
-    win.show()
+    win.showMaximized()
 
     # Optional CLI argument: auto-populate BLF path if passed
     if len(sys.argv) > 1 and os.path.isfile(sys.argv[1]):
