@@ -29,6 +29,40 @@ from core.blf_engine import BlfDataset, scan_blf_channels
 from core.mcp_bridge import McpAnalysisReport
 
 
+def _make_step_card(num: str, title: str, tooltip: str) -> tuple[QFrame, QVBoxLayout]:
+    """Create a white card with a bold blue circular number badge and bold blue title."""
+    card = QFrame()
+    card.setStyleSheet(
+        "QFrame#StepCard { background-color: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 6px; }"
+    )
+    card.setObjectName("StepCard")
+    card.setToolTip(tooltip)
+    lay = QVBoxLayout(card)
+    lay.setContentsMargins(10, 10, 10, 10)
+    lay.setSpacing(8)
+
+    hdr_row = QHBoxLayout()
+    hdr_row.setContentsMargins(0, 0, 0, 2)
+    hdr_row.setSpacing(7)
+
+    badge = QLabel(num)
+    badge.setFixedSize(22, 22)
+    badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    badge.setStyleSheet(
+        "background-color: #0066FF; color: #FFFFFF; border-radius: 11px; "
+        "font-weight: 900; font-size: 10pt; border: none;"
+    )
+    lbl_title = QLabel(title)
+    lbl_title.setStyleSheet(
+        "color: #0056D6; font-weight: 800; font-size: 10.5pt; background-color: transparent; border: none;"
+    )
+    hdr_row.addWidget(badge)
+    hdr_row.addWidget(lbl_title)
+    hdr_row.addStretch()
+    lay.addLayout(hdr_row)
+    return card, lay
+
+
 def _make_kpi_card(title: str, tooltip: str, value: str = "-") -> tuple[QFrame, QLabel]:
     card = QFrame()
     card.setObjectName("KpiCard")
@@ -69,9 +103,11 @@ class TabPreprocess(QWidget):
         left_lay.setSpacing(8)
 
         # Card 1: BLF file
-        grp_file = QGroupBox("① BLF 파일 선택")
-        grp_file.setToolTip("분석할 자동차 CAN 로그 파일(.blf)을 선택하는 영역입니다.")
-        f_lay = QVBoxLayout(grp_file)
+        grp_file, f_lay = _make_step_card(
+            "1",
+            "BLF 파일 선택",
+            "분석할 자동차 CAN 로그 파일(.blf)을 선택하는 영역입니다.",
+        )
         row_f = QHBoxLayout()
         self.path_edit = QLineEdit()
         self.path_edit.setPlaceholderText("Vector .blf 파일을 선택하세요")
@@ -85,14 +121,14 @@ class TabPreprocess(QWidget):
         left_lay.addWidget(grp_file)
 
         # Card 2: Engine selection (Skill / MCP / API)
-        grp_eng = QGroupBox("② 분석 엔진 선택 (Skill/MCP/API)")
-        grp_eng.setToolTip(
+        grp_eng, e_lay = _make_step_card(
+            "2",
+            "분석 엔진 선택 (Skill/MCP/API)",
             "BLF 파일을 해석할 분석 엔진을 선택합니다.\n"
             "• Skill 엔진: J1939/OBD-II 표준 신호 분리 및 노이즈(정적/카운터/CRC) 제거\n"
             "• MCP 정밀: 8바이트 초과 장문 멀티패킷 재조립, 버스 건전성·엔트로피 정밀 진단\n"
-            "• API 엔진: AI API 기반 보조 분석 선택"
+            "• API 엔진: AI API 기반 보조 분석 선택",
         )
-        e_lay = QVBoxLayout(grp_eng)
         e_row = QHBoxLayout()
         e_row.setSpacing(10)
 
@@ -120,27 +156,28 @@ class TabPreprocess(QWidget):
         e_lay.addLayout(e_row)
 
         eng_hint = QLabel("※ 원하는 분석 엔진(Skill / MCP / API)을 자유롭게 선택해 실행할 수 있습니다.")
-        eng_hint.setStyleSheet("color: #475569; font-size: 8.2pt;")
+        eng_hint.setStyleSheet("color: #475569; font-size: 8.2pt; background-color: transparent;")
         eng_hint.setWordWrap(True)
         eng_hint.setToolTip("기본값은 Skill 엔진 + MCP 정밀이며, 필요 시 API 엔진을 추가로 선택할 수 있습니다.")
         e_lay.addWidget(eng_hint)
         left_lay.addWidget(grp_eng)
 
         # Card 3: Channel & time options
-        grp_ch = QGroupBox("③ 채널 및 시간 옵션 (선택)")
-        grp_ch.setToolTip(
+        grp_ch, self.ch_lay = _make_step_card(
+            "3",
+            "채널 및 시간 옵션 (선택)",
             "특정 CAN 채널만 골라 분석하거나, 초대용량 BLF 파일의 앞부분 시간만 빠르게 미리 분석할 때 사용합니다.\n"
-            "잘 모르실 때는 기본값(전체 채널, 전체 로드) 그대로 두시면 됩니다."
+            "잘 모르실 때는 기본값(전체 채널, 전체 로드) 그대로 두시면 됩니다.",
         )
-        self.ch_lay = QVBoxLayout(grp_ch)
         self.ch_hint = QLabel("BLF 파일을 선택하면 채널 목록이 자동 표시됩니다.")
-        self.ch_hint.setStyleSheet("color: #64748B; font-size: 8.3pt;")
+        self.ch_hint.setStyleSheet("color: #64748B; font-size: 8.3pt; background-color: transparent;")
         self.ch_hint.setWordWrap(True)
         self.ch_hint.setToolTip("BLF 파일에 기록된 CAN 채널(CH0, CH1, CH2 등)이 자동으로 감지되어 체크박스로 표시됩니다.")
         self.ch_lay.addWidget(self.ch_hint)
 
         row_t = QHBoxLayout()
         lbl_max_sec = QLabel("최대 분석 시간(초):")
+        lbl_max_sec.setStyleSheet("background-color: transparent;")
         lbl_max_sec.setToolTip(
             "BLF 파일의 처음부터 몇 초까지만 읽을지 지정합니다.\n"
             "0(전체 로드)으로 두면 파일 전체를 빠짐없이 분석합니다."
@@ -265,7 +302,7 @@ class TabPreprocess(QWidget):
             chk = QCheckBox(f"Channel {ch} (CH{ch})")
             chk.setChecked(True)
             chk.setToolTip(f"CAN 채널 {ch}의 프레임을 분석에 포함합니다.")
-            self.ch_lay.insertWidget(0, chk)
+            self.ch_lay.insertWidget(1, chk)
             self._channel_checks[ch] = chk
 
     def _emit_load(self) -> None:
