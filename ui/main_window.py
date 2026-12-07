@@ -46,6 +46,7 @@ from ui.tab_export import TabExport
 from ui.tab_preprocess import TabPreprocess
 from ui.tab_validate import TabValidate
 from ui.theme import DARK_QSS, LIGHT_QSS
+from ui.widgets.gdrive_dialog import open_from_gdrive
 from ui.widgets.settings_dialog import SettingsDialog
 from ui.widgets.workers import TaskWorker
 
@@ -227,6 +228,11 @@ class MainWindow(QMainWindow):
         btn_open.clicked.connect(self._toolbar_open_blf)
         tb.addWidget(btn_open)
 
+        btn_gdrive = QPushButton("☁️ 드라이브 BLF")
+        btn_gdrive.setToolTip("회사 공용 구글 드라이브에서 .blf 파일을 바로 열어 1단계 분석을 시작합니다.")
+        btn_gdrive.clicked.connect(self._toolbar_open_gdrive_blf)
+        tb.addWidget(btn_gdrive)
+
         btn_save = QPushButton("프로젝트 저장")
         btn_save.setToolTip("현재 작업 중인 BLF 경로, 주행 메모, 확정된 신호 목록을 JSON 파일로 백업합니다.")
         btn_save.clicked.connect(self._save_project)
@@ -403,6 +409,13 @@ class MainWindow(QMainWindow):
     # ---------- Toolbar / Panel Handlers ----------
     def _toolbar_open_blf(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "BLF 파일 열기", "", "Vector BLF (*.blf);;All (*.*)")
+        if path:
+            self.tabs.setCurrentIndex(0)
+            self.tab_preprocess.set_blf_path(path)
+            self.tab_preprocess._emit_load()
+
+    def _toolbar_open_gdrive_blf(self) -> None:
+        path = open_from_gdrive(self, extensions=[".blf"], title="공용 구글 드라이브 — BLF 파일 열기")
         if path:
             self.tabs.setCurrentIndex(0)
             self.tab_preprocess.set_blf_path(path)

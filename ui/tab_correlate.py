@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 
 from core.blf_engine import BlfDataset
 from core.correlate_engine import CandidateResult, build_reference_from_segments, extract_bit_signal
+from ui.widgets.gdrive_dialog import open_from_gdrive
 from ui.widgets.plot_widget import SignalPlotWidget
 
 
@@ -99,8 +100,13 @@ class TabCorrelate(QWidget):
         self.btn_csv = QPushButton("찾기")
         self.btn_csv.setToolTip("외부 계측기·GPS 등에서 기록한 기준 CSV 파일을 선택합니다.")
         self.btn_csv.clicked.connect(self._browse_csv)
+        self.btn_csv_gdrive = QPushButton("☁️")
+        self.btn_csv_gdrive.setFixedWidth(34)
+        self.btn_csv_gdrive.setToolTip("회사 공용 구글 드라이브에서 기준 CSV 파일을 선택합니다.")
+        self.btn_csv_gdrive.clicked.connect(self._browse_gdrive_csv)
         row_csv.addWidget(self.csv_edit)
         row_csv.addWidget(self.btn_csv)
+        row_csv.addWidget(self.btn_csv_gdrive)
         r_lay.addLayout(row_csv)
 
         # Time segment mini-table
@@ -248,12 +254,19 @@ class TabCorrelate(QWidget):
         self.std_sig_combo.setEnabled(is_std)
         self.csv_edit.setEnabled(is_csv)
         self.btn_csv.setEnabled(is_csv)
+        self.btn_csv_gdrive.setEnabled(is_csv)
         self.seg_table.setEnabled(is_seg)
         self.btn_seg_add.setEnabled(is_seg)
         self.btn_seg_del.setEnabled(is_seg)
 
     def _browse_csv(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "기준 CSV 선택", "", "CSV (*.csv);;All (*.*)")
+        if path:
+            self.csv_edit.setText(path)
+            self.rb_csv.setChecked(True)
+
+    def _browse_gdrive_csv(self) -> None:
+        path = open_from_gdrive(self, extensions=[".csv"], title="공용 구글 드라이브 — 기준 CSV 선택")
         if path:
             self.csv_edit.setText(path)
             self.rb_csv.setChecked(True)

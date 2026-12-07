@@ -23,6 +23,9 @@ _internal/
 # Environment & Secrets
 .env
 .env.*
+gdrive_key.json
+blf-analyzer-drive-*.json
+*service_account*.json
 
 # IDE / OS
 .vscode/

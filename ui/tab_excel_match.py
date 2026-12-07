@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 from core.blf_engine import BlfDataset
 from core.dbc_exporter import ConfirmedSignal
 from core.excel_matcher import MatchRow, export_match_sheet_to_excel, list_excel_sheets
+from ui.widgets.gdrive_dialog import open_from_gdrive
 
 
 # Standard J1939 signal DBC definitions: (keywords, en_name, pgn, start_bit, len, endian, signed, scale, offset, unit)
@@ -72,8 +73,12 @@ class TabExcelMatch(QWidget):
         btn_browse = QPushButton("찾기")
         btn_browse.setToolTip("찾을 항목이 정리된 .xlsx 또는 .csv 파일을 PC에서 찾아 선택합니다.")
         btn_browse.clicked.connect(self._browse_xlsx)
+        btn_gdrive = QPushButton("☁️ 드라이브")
+        btn_gdrive.setToolTip("회사 공용 구글 드라이브에서 .xlsx 또는 .csv 파일을 불러옵니다.")
+        btn_gdrive.clicked.connect(self._browse_gdrive_xlsx)
         row1.addWidget(self.xlsx_edit, stretch=3)
         row1.addWidget(btn_browse)
+        row1.addWidget(btn_gdrive)
 
         lbl_sheet = QLabel("원본 시트:")
         lbl_sheet.setToolTip("엑셀 파일에 여러 시트가 있을 때, 찾을 항목이 들어 있는 시트를 선택합니다. (CSV는 자동 선택)")
@@ -218,6 +223,14 @@ class TabExcelMatch(QWidget):
         path, _ = QFileDialog.getOpenFileName(self, "항목 파일 선택", "", "Excel / CSV (*.xlsx *.csv);;All (*.*)")
         if not path:
             return
+        self._load_item_file(path)
+
+    def _browse_gdrive_xlsx(self) -> None:
+        path = open_from_gdrive(self, extensions=[".xlsx", ".csv"], title="공용 구글 드라이브 — 항목 파일 선택")
+        if path:
+            self._load_item_file(path)
+
+    def _load_item_file(self, path: str) -> None:
         self.xlsx_edit.setText(path)
         self.sheet_combo.clear()
         try:

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from core.dbc_exporter import ConfirmedSignal, generate_dbc_text, save_dbc_file
 from core.mcp_bridge import validate_dbc_with_mcp
+from ui.widgets.gdrive_dialog import save_to_gdrive
 from ui.widgets.plot_widget import save_validation_png
 
 
@@ -73,11 +74,16 @@ class TabExport(QWidget):
         btn_dbc.setToolTip("체크된 신호를 CANalyzer 및 Vehicle Spy와 호환되는 표준 .dbc 파일로 저장합니다.")
         btn_dbc.clicked.connect(self._export_dbc)
 
+        btn_dbc_gdrive = QPushButton("☁️ 드라이브 저장")
+        btn_dbc_gdrive.setToolTip("생성된 .dbc 파일을 회사 공용 구글 드라이브 폴더에 바로 업로드 저장합니다.")
+        btn_dbc_gdrive.clicked.connect(self._export_dbc_gdrive)
+
         btn_row.addWidget(btn_del)
         btn_row.addStretch()
         btn_row.addWidget(btn_mcp_val)
         btn_row.addWidget(btn_png)
         btn_row.addWidget(btn_dbc)
+        btn_row.addWidget(btn_dbc_gdrive)
         t_lay.addLayout(btn_row)
 
         # ---- Bottom: Live DBC Preview ----
@@ -167,6 +173,19 @@ class TabExport(QWidget):
             return
         save_dbc_file(selected, path)
         QMessageBox.information(self, "저장 완료", f"DBC 파일이 저장되었습니다:\n{path}")
+
+    def _export_dbc_gdrive(self) -> None:
+        import tempfile
+
+        selected = [s for s, _ in self._checked_signals()]
+        if not selected:
+            QMessageBox.information(self, "안내", "출력할 확정 신호가 없습니다.")
+            return
+        tmp_dbc = os.path.join(tempfile.gettempdir(), "draft_canre_upload.dbc")
+        save_dbc_file(selected, tmp_dbc)
+        uploaded = save_to_gdrive(self, tmp_dbc, "draft_canre.dbc", title="공용 구글 드라이브 — DBC 파일 저장")
+        if uploaded:
+            QMessageBox.information(self, "저장 완료", f"공용 구글 드라이브에 DBC 파일이 업로드되었습니다:\n{uploaded}")
 
     def _export_all_png(self) -> None:
         selected = self._checked_signals()

@@ -12,6 +12,9 @@ python -m PyInstaller --noconfirm --clean --windowed --onefile ^
   --hidden-import "pyqtgraph" ^
   --hidden-import "cantools" ^
   --hidden-import "openpyxl" ^
+  --hidden-import "googleapiclient.discovery" ^
+  --hidden-import "googleapiclient.http" ^
+  --hidden-import "google.oauth2.service_account" ^
   --exclude-module torch ^
   --exclude-module tensorflow ^
   --exclude-module onnxruntime ^

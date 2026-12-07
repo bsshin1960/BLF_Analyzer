@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from core.blf_engine import BlfDataset, scan_blf_channels
 from core.mcp_bridge import McpAnalysisReport
+from ui.widgets.gdrive_dialog import open_from_gdrive
 
 
 def _make_step_card(num: str, title: str, tooltip: str) -> tuple[QFrame, QVBoxLayout]:
@@ -110,8 +111,12 @@ class TabPreprocess(QWidget):
         btn_browse = QPushButton("파일 찾기")
         btn_browse.setToolTip("내 PC에서 분석할 .blf 파일을 찾아 선택합니다.")
         btn_browse.clicked.connect(self._browse_file)
+        btn_gdrive = QPushButton("☁️ 드라이브")
+        btn_gdrive.setToolTip("회사 공용 구글 드라이브에서 .blf 파일을 찾아 불러옵니다.")
+        btn_gdrive.clicked.connect(self._browse_gdrive_file)
         row_f.addWidget(self.path_edit)
         row_f.addWidget(btn_browse)
+        row_f.addWidget(btn_gdrive)
         f_lay.addLayout(row_f)
         left_lay.addWidget(grp_file)
 
@@ -278,6 +283,11 @@ class TabPreprocess(QWidget):
 
     def _browse_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "BLF 파일 열기", "", "Vector BLF (*.blf);;All (*.*)")
+        if path:
+            self.set_blf_path(path)
+
+    def _browse_gdrive_file(self) -> None:
+        path = open_from_gdrive(self, extensions=[".blf"], title="공용 구글 드라이브 — BLF 파일 선택")
         if path:
             self.set_blf_path(path)
 
