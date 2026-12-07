@@ -154,12 +154,6 @@ class TabPreprocess(QWidget):
         e_row.addWidget(self.chk_api)
         e_row.addStretch()
         e_lay.addLayout(e_row)
-
-        eng_hint = QLabel("※ 원하는 분석 엔진(Skill / MCP / API)을 자유롭게 선택해 실행할 수 있습니다.")
-        eng_hint.setStyleSheet("color: #475569; font-size: 8.2pt; background-color: transparent;")
-        eng_hint.setWordWrap(True)
-        eng_hint.setToolTip("기본값은 Skill 엔진 + MCP 정밀이며, 필요 시 API 엔진을 추가로 선택할 수 있습니다.")
-        e_lay.addWidget(eng_hint)
         left_lay.addWidget(grp_eng)
 
         # Card 3: Channel & time options

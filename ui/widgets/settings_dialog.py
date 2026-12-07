@@ -56,9 +56,9 @@ class SettingsDialog(QDialog):
         form = QFormLayout(ai_group)
 
         self.mode_combo = QComboBox()
-        self.mode_combo.addItem("통로 B (기본): 내 PC Antigravity CLI (agy) — 추가 비용 없음", "antigravity_cli")
-        self.mode_combo.addItem("통로 A (선택): 외부 AI API 키 직접 호출 (Gemini / Claude / OpenAI)", "gemini_api")
-        self.mode_combo.addItem("통로 C (오프라인): 분석 프롬프트 클립보드 자동 복사", "clipboard")
+        self.mode_combo.addItem("PC Antigravity CLI 호출", "antigravity_cli")
+        self.mode_combo.addItem("외부 유료 API 호출", "gemini_api")
+        self.mode_combo.addItem("AI 판단 결과 자동 복사", "clipboard")
         cur_mode = "gemini_api" if ai_settings.mode == "api" else ai_settings.mode
         idx = self.mode_combo.findData(cur_mode)
         if idx >= 0:

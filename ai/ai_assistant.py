@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -123,9 +124,13 @@ def build_analysis_prompt(
     lines.extend(
         [
             "",
-            "[응답 형식]",
-            "1. 핵심 판별 요약 (한국어 3~5줄 불릿: 추천 후보 이유 + 오탐 의심 후보 지적)",
-            "2. 마지막에 아래 JSON 블록 1개를 정확히 포함해 주세요 (GUI 자동 적용용):",
+            "[응답 형식 — 반드시 준수]",
+            "- 서론이나 긴 설명 없이, 사용자 질문에 대한 핵심 답만 번호(1. 2. 3.)로 3개 이하 항목으로 아주 간결하게 작성하세요.",
+            "- 각 항목은 1~2문장(45자 이내)으로 짧게 쓰고, 마크다운 기호(#, **, `)는 쓰지 마세요.",
+            "- 출력 예시:",
+            "1. 엔진 평균 RPM은 541.97 rpm(최소 0, 최대 652 rpm)입니다.",
+            "2. 현재 로그는 정차 공회전 구간으로 차속은 0 km/h입니다.",
+            "- 실제 추천할 CAN 후보가 있는 경우에만 맨 마지막에 아래 JSON 블록 1개를 덧붙이세요(후보가 없으면 생략):",
             '```json',
             '{"channel": 0, "can_id": "0x000", "start_bit": 0, "length_bits": 16, "endian": "intel", "signed": false, "scale": 1.0, "offset": 0.0}',
             '```',
@@ -280,12 +285,14 @@ def run_ai_analysis(
 
     try:
         proc = subprocess.run(
-            [agy_bin, "-p", prompt],
+            [agy_bin, "-p", prompt, "--disable-slash-commands", "--print-timeout", f"{timeout_s}s"],
+            stdin=subprocess.DEVNULL,
+            cwd=tempfile.gettempdir(),
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=timeout_s,
+            timeout=timeout_s + 5,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except subprocess.TimeoutExpired as exc:

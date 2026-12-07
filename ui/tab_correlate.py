@@ -96,11 +96,11 @@ class TabCorrelate(QWidget):
         self.csv_edit = QLineEdit()
         self.csv_edit.setPlaceholderText("ref_sample.csv")
         self.csv_edit.setToolTip("기준 CSV 파일(time_s, value 컬럼 포함) 경로가 표시됩니다.")
-        btn_csv = QPushButton("찾기")
-        btn_csv.setToolTip("외부 계측기·GPS 등에서 기록한 기준 CSV 파일을 선택합니다.")
-        btn_csv.clicked.connect(self._browse_csv)
+        self.btn_csv = QPushButton("찾기")
+        self.btn_csv.setToolTip("외부 계측기·GPS 등에서 기록한 기준 CSV 파일을 선택합니다.")
+        self.btn_csv.clicked.connect(self._browse_csv)
         row_csv.addWidget(self.csv_edit)
-        row_csv.addWidget(btn_csv)
+        row_csv.addWidget(self.btn_csv)
         r_lay.addLayout(row_csv)
 
         # Time segment mini-table
@@ -117,16 +117,20 @@ class TabCorrelate(QWidget):
         r_lay.addWidget(self.seg_table)
 
         seg_btns = QHBoxLayout()
-        btn_add = QPushButton("+ 구간 추가")
-        btn_add.setToolTip("시간 구간 표에 새 행을 추가합니다.")
-        btn_add.clicked.connect(self._add_seg_row)
-        btn_del = QPushButton("- 행 삭제")
-        btn_del.setToolTip("시간 구간 표에서 선택한 행을 삭제합니다.")
-        btn_del.clicked.connect(self._del_seg_row)
-        seg_btns.addWidget(btn_add)
-        seg_btns.addWidget(btn_del)
+        self.btn_seg_add = QPushButton("+ 구간 추가")
+        self.btn_seg_add.setToolTip("시간 구간 표에 새 행을 추가합니다.")
+        self.btn_seg_add.clicked.connect(self._add_seg_row)
+        self.btn_seg_del = QPushButton("- 행 삭제")
+        self.btn_seg_del.setToolTip("시간 구간 표에서 선택한 행을 삭제합니다.")
+        self.btn_seg_del.clicked.connect(self._del_seg_row)
+        seg_btns.addWidget(self.btn_seg_add)
+        seg_btns.addWidget(self.btn_seg_del)
         r_lay.addLayout(seg_btns)
         left_lay.addWidget(grp_ref)
+
+        for rb in (self.rb_std, self.rb_csv, self.rb_seg):
+            rb.toggled.connect(self._update_ref_mode_ui)
+        self._update_ref_mode_ui()
 
         grp_opt = QGroupBox("탐색 옵션")
         grp_opt.setToolTip("CAN 데이터에서 비트 후보를 스캔하는 범위와 상관계수 기준을 설정합니다.")
@@ -210,6 +214,17 @@ class TabCorrelate(QWidget):
             self.rb_std.setChecked(True)
         else:
             self.rb_csv.setChecked(True)
+
+    def _update_ref_mode_ui(self) -> None:
+        is_std = self.rb_std.isChecked()
+        is_csv = self.rb_csv.isChecked()
+        is_seg = self.rb_seg.isChecked()
+        self.std_sig_combo.setEnabled(is_std)
+        self.csv_edit.setEnabled(is_csv)
+        self.btn_csv.setEnabled(is_csv)
+        self.seg_table.setEnabled(is_seg)
+        self.btn_seg_add.setEnabled(is_seg)
+        self.btn_seg_del.setEnabled(is_seg)
 
     def _browse_csv(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "기준 CSV 선택", "", "CSV (*.csv);;All (*.*)")

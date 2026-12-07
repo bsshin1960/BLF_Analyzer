@@ -1,4 +1,11 @@
 """Qt stylesheets (Light Engineering Theme matching mockup + Dark Theme option)."""
+from __future__ import annotations
+
+import os
+import sys
+
+_BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_CHECK_SVG = os.path.join(_BASE_DIR, "assets", "check_white.svg").replace("\\", "/")
 
 LIGHT_QSS = """
 QMainWindow, QWidget {
@@ -105,6 +112,22 @@ QRadioButton, QCheckBox {
     background-color: transparent;
     spacing: 6px;
 }
+QCheckBox::indicator {
+    width: 15px;
+    height: 15px;
+    border: 1.5px solid #475569;
+    border-radius: 0px;
+    background-color: #FFFFFF;
+}
+QCheckBox::indicator:hover {
+    border-color: #0066FF;
+}
+QCheckBox::indicator:checked {
+    background-color: #0066FF;
+    border: 1.5px solid #0066FF;
+    border-radius: 0px;
+    image: url("__CHECK_SVG__");
+}
 QRadioButton::indicator {
     width: 14px;
     height: 14px;
@@ -135,6 +158,11 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit {
 }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QTextEdit:focus {
     border: 1.5px solid #00A8E8;
+}
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QTableWidget:disabled, QPushButton:disabled {
+    background-color: #E2E8F0;
+    color: #94A3B8;
+    border-color: #CBD5E1;
 }
 QTableWidget {
     background-color: #FFFFFF;
@@ -321,6 +349,22 @@ QRadioButton, QCheckBox {
     background-color: transparent;
     spacing: 6px;
 }
+QCheckBox::indicator {
+    width: 15px;
+    height: 15px;
+    border: 1.5px solid #475569;
+    border-radius: 0px;
+    background-color: #FFFFFF;
+}
+QCheckBox::indicator:hover {
+    border-color: #0066FF;
+}
+QCheckBox::indicator:checked {
+    background-color: #0066FF;
+    border: 1.5px solid #0066FF;
+    border-radius: 0px;
+    image: url("__CHECK_SVG__");
+}
 QRadioButton::indicator {
     width: 14px;
     height: 14px;
@@ -438,3 +482,6 @@ QLabel#AiHeader {
     font-size: 10pt;
 }
 """
+
+LIGHT_QSS = LIGHT_QSS.replace("__CHECK_SVG__", _CHECK_SVG)
+DARK_QSS = DARK_QSS.replace("__CHECK_SVG__", _CHECK_SVG)

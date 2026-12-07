@@ -7,7 +7,8 @@ import sys
 from dataclasses import asdict
 from typing import Optional
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -116,6 +117,48 @@ def _run_blf_pipeline(
         mcp_rep = run_mcp_blf_analysis(blf_path, dataset=ds, progress_cb=cb_mcp)
 
     return ds, mcp_rep
+
+
+class _ChatInputEdit(QTextEdit):
+    """QTextEdit where Enter submits and Shift+Enter inserts a newline."""
+
+    submit_requested = Signal()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                self.insertPlainText("\n")
+                return
+            self.submit_requested.emit()
+            return
+        super().keyPressEvent(event)
+
+
+def _format_ai_output_readable(text: str) -> str:
+    """Format AI output as clean numbered items (1. / 2. / 3.) separated by blank lines."""
+    import re
+
+    # Remove JSON code block from visible display (already parsed for Apply button)
+    body = re.sub(r"```json\s*[\s\S]*?```", "", text).strip()
+    body = re.sub(r"^#{1,6}\s*", "", body, flags=re.MULTILINE)
+    body = body.replace("**", "").replace("`", "")
+
+    items: list[str] = []
+    for raw_line in body.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        # Skip redundant section header lines
+        if re.match(r"^(1\.\s*)?핵심\s*판별\s*요약$", line):
+            continue
+        # Strip leading bullet or existing number to re-number cleanly
+        cleaned = re.sub(r"^(?:[-•*]\s+|\d+[.)]\s+)", "", line).strip()
+        if cleaned:
+            items.append(cleaned)
+
+    if not items:
+        return text.strip()
+    return "\n\n".join(f"{idx}. {item}" for idx, item in enumerate(items, start=1))
 
 
 class MainWindow(QMainWindow):
@@ -293,22 +336,24 @@ class MainWindow(QMainWindow):
         in_lay.setContentsMargins(10, 10, 10, 10)
         in_lay.setSpacing(8)
 
-        self.ai_mode_badge = QLabel()
-        self.ai_mode_badge.setStyleSheet("color: #0E7490; font-size: 8.5pt; font-weight: 600;")
-        self._update_ai_badge()
-        in_lay.addWidget(self.ai_mode_badge)
-
-        in_lay.addWidget(QLabel("주행 메모 (자연어 입력):"))
-        self.memo_edit = QTextEdit()
-        self.memo_edit.setPlaceholderText("예: 0~60초 정차 공회전, 60~120초 가속 후 정속 주행")
+        self.memo_edit = _ChatInputEdit()
+        self.memo_edit.setPlaceholderText("질문이나 주행 메모 입력 (Enter: 실행 / Shift+Enter: 줄바꿈)")
         self.memo_edit.setMaximumHeight(95)
+        self.memo_edit.submit_requested.connect(self._start_ai_analysis)
         in_lay.addWidget(self.memo_edit)
 
+        ai_btn_row = QHBoxLayout()
+        ai_btn_row.setSpacing(6)
         self.btn_ai_run = QPushButton("AI 정밀 분석 요청")
         self.btn_ai_run.setObjectName("AccentBtn")
         self.btn_ai_run.setToolTip("원시 BLF 대신 요약표·후보 통계·주행 메모만 AI에 보내 오탐 여부와 추천 파라미터를 판별받습니다.")
         self.btn_ai_run.clicked.connect(self._start_ai_analysis)
-        in_lay.addWidget(self.btn_ai_run)
+        self.btn_ai_clear = QPushButton("내용 지우기")
+        self.btn_ai_clear.setToolTip("질문 입력창과 AI 판별 결과 내용을 모두 지웁니다.")
+        self.btn_ai_clear.clicked.connect(self._clear_ai_panel)
+        ai_btn_row.addWidget(self.btn_ai_run, stretch=3)
+        ai_btn_row.addWidget(self.btn_ai_clear, stretch=1)
+        in_lay.addLayout(ai_btn_row)
 
         in_lay.addWidget(QLabel("AI 판별 결과:"))
         self.ai_output = QTextEdit()
@@ -342,6 +387,8 @@ class MainWindow(QMainWindow):
         sb.addPermanentWidget(self.progress)
 
     def _update_ai_badge(self) -> None:
+        if not hasattr(self, "ai_mode_badge"):
+            return
         prov_names = {"gemini": "Gemini", "claude": "Claude", "openai": "OpenAI"}
         prov = prov_names.get((self._ai_settings.api_provider or "gemini").lower(), "API")
         labels = {
@@ -545,6 +592,13 @@ class MainWindow(QMainWindow):
         blf_note = ""
         if self._dataset:
             blf_note = f"{os.path.basename(self._dataset.file_path)}, {self._dataset.total_frames:,} frames, {self._dataset.duration_s:.1f}s, CH={self._dataset.channels}"
+            if not self._dataset.standard_df.empty:
+                std_lines = []
+                for (sig, unit), sub in self._dataset.standard_df.groupby(["signal", "unit"]):
+                    std_lines.append(
+                        f"  - {sig}: min={sub['value'].min():.2f}, mean={sub['value'].mean():.2f}, max={sub['value'].max():.2f} {unit}"
+                    )
+                blf_note += "\n[1단계 표준 디코딩 요약]\n" + "\n".join(std_lines[:25])
 
         prompt = build_analysis_prompt(target, memo, cands, blf_note)
         if self._ai_settings.mode == "clipboard":
@@ -581,6 +635,7 @@ class MainWindow(QMainWindow):
                 self.lbl_status.setText("상태: Antigravity CLI 미설치")
             return
 
+        self.ai_output.setPlainText("AI가 분석 중입니다.")
         self._set_busy(True, "AI 정밀 분석 요청 중...")
         self.progress.setRange(0, 0)  # indeterminate spinner
         self._worker = TaskWorker(run_ai_analysis, self._ai_settings, prompt)
@@ -606,12 +661,20 @@ class MainWindow(QMainWindow):
             f"Antigravity CLI 설치가 완료되었습니다!\n\n경로: {agy_path}\n이제 [AI 정밀 분석 요청]을 바로 사용하실 수 있습니다.",
         )
 
+    def _clear_ai_panel(self) -> None:
+        self.memo_edit.clear()
+        self.ai_output.clear()
+        self._last_ai_rec = None
+        self.btn_apply_ai.setEnabled(False)
+        self.memo_edit.setFocus()
+
     def _on_ai_finished(self, rec: AiRecommendation) -> None:
         self.progress.setRange(0, 100)
         self.progress.setValue(100)
         self._last_ai_rec = rec
-        self.ai_output.setPlainText(rec.raw_text)
-        has_params = rec.can_id is not None and rec.start_bit is not None
+        self.ai_output.setPlainText(_format_ai_output_readable(rec.raw_text))
+        valid_id = bool(rec.can_id) and rec.can_id.lower() not in ("0x0", "0x000")
+        has_params = valid_id and rec.start_bit is not None
         self.btn_apply_ai.setEnabled(has_params)
         self._set_busy(False, "AI 정밀 분석 완료")
 
