@@ -24,6 +24,9 @@ _internal/
 .env
 .env.*
 gdrive_key.json
+gdrive_oauth.json
+gdrive_token.json
+client_secret_*.json
 blf-analyzer-drive-*.json
 *service_account*.json
 

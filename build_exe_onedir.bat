@@ -15,6 +15,8 @@ python -m PyInstaller --noconfirm --clean --windowed --onedir ^
   --hidden-import "googleapiclient.discovery" ^
   --hidden-import "googleapiclient.http" ^
   --hidden-import "google.oauth2.service_account" ^
+  --hidden-import "google.oauth2.credentials" ^
+  --hidden-import "google_auth_oauthlib.flow" ^
   --exclude-module torch ^
   --exclude-module tensorflow ^
   --exclude-module onnxruntime ^

@@ -214,7 +214,10 @@ class GoogleDriveBrowserDialog(QDialog):
         lay.addLayout(bot)
 
     def _current_folder_id(self) -> Optional[str]:
-        return self._stack[-1][0]
+        fid = self._stack[-1][0]
+        if fid is None and self._client is not None and getattr(self._client, "auth_mode", "") == "oauth":
+            return "root"
+        return fid
 
     def _set_busy(self, busy: bool, msg: str = "") -> None:
         in_folder = self._current_folder_id() is not None

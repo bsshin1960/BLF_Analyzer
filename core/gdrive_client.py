@@ -1,6 +1,7 @@
-"""Google Drive API client using a Service Account key for shared company folders."""
+"""Google Drive API client supporting OAuth 2.0 (full 5TB upload/download) and Service Account fallback."""
 from __future__ import annotations
 
+import glob
 import io
 import os
 import sys
@@ -37,19 +38,47 @@ class DriveEntry:
         return f"{b / (1024 * 1024 * 1024):.2f} GB"
 
 
-def find_default_key_path() -> Optional[str]:
-    """Locate gdrive_key.json next to the executable or project root."""
-    candidates: list[str] = []
+def _search_dirs() -> list[str]:
+    dirs: list[str] = []
     if getattr(sys, "frozen", False):
-        exe_dir = os.path.dirname(os.path.abspath(sys.executable))
-        candidates.append(os.path.join(exe_dir, "gdrive_key.json"))
-    root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    candidates.append(os.path.join(root_dir, "gdrive_key.json"))
-    candidates.append(os.path.join(os.getcwd(), "gdrive_key.json"))
-    for p in candidates:
+        dirs.append(os.path.dirname(os.path.abspath(sys.executable)))
+    dirs.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    dirs.append(os.getcwd())
+    unique: list[str] = []
+    for d in dirs:
+        if d and d not in unique:
+            unique.append(d)
+    return unique
+
+
+def find_default_key_path() -> Optional[str]:
+    """Locate Service Account key (gdrive_key.json) next to the executable or project root."""
+    for d in _search_dirs():
+        p = os.path.join(d, "gdrive_key.json")
         if os.path.isfile(p):
             return p
     return None
+
+
+def find_oauth_client_path() -> Optional[str]:
+    """Locate OAuth desktop client JSON (gdrive_oauth.json or client_secret_*.json)."""
+    for d in _search_dirs():
+        p = os.path.join(d, "gdrive_oauth.json")
+        if os.path.isfile(p):
+            return p
+        matches = sorted(glob.glob(os.path.join(d, "client_secret_*.json")))
+        if matches:
+            return matches[0]
+    return None
+
+
+def get_token_path() -> str:
+    """Return path where gdrive_token.json is stored (next to exe or project root)."""
+    for d in _search_dirs():
+        p = os.path.join(d, "gdrive_token.json")
+        if os.path.isfile(p):
+            return p
+    return os.path.join(_search_dirs()[0], "gdrive_token.json")
 
 
 def get_cache_dir() -> str:
@@ -60,23 +89,76 @@ def get_cache_dir() -> str:
 
 
 class GoogleDriveClient:
-    """Thin wrapper around Google Drive v3 API using Service Account credentials."""
+    """Google Drive v3 client: prefers OAuth 2.0 token (5TB upload+download), falls back to Service Account."""
 
     def __init__(self, key_path: Optional[str] = None):
-        self.key_path = key_path or find_default_key_path()
-        if not self.key_path or not os.path.isfile(self.key_path):
-            raise FileNotFoundError(
-                "구글 드라이브 인증 키 파일(gdrive_key.json)을 찾을 수 없습니다.\n"
-                "프로그램 실행 파일과 같은 폴더에 gdrive_key.json 파일을 넣어 주세요."
-            )
-        from google.oauth2.service_account import Credentials
         from googleapiclient.discovery import build
 
-        creds = Credentials.from_service_account_file(self.key_path, scopes=SCOPES)
-        self._service = build("drive", "v3", credentials=creds, cache_discovery=False)
+        self.auth_mode: str = "unknown"
+        creds = self._load_oauth_credentials()
+        if creds is not None:
+            self.auth_mode = "oauth"
+            self._service = build("drive", "v3", credentials=creds, cache_discovery=False)
+            return
+
+        # Fallback: Service Account (download/browse works; personal Gmail upload blocked by Google 0GB quota)
+        sa_path = key_path or find_default_key_path()
+        if sa_path and os.path.isfile(sa_path):
+            from google.oauth2.service_account import Credentials as SaCredentials
+
+            sa_creds = SaCredentials.from_service_account_file(sa_path, scopes=SCOPES)
+            self.auth_mode = "service_account"
+            self._service = build("drive", "v3", credentials=sa_creds, cache_discovery=False)
+            return
+
+        raise FileNotFoundError(
+            "구글 드라이브 인증 파일(gdrive_token.json / gdrive_oauth.json / gdrive_key.json)을 찾을 수 없습니다.\n"
+            "실행 파일과 같은 폴더에 인증 파일을 넣어 주세요."
+        )
+
+    @staticmethod
+    def _load_oauth_credentials():
+        from google.auth.transport.requests import Request
+        from google.oauth2.credentials import Credentials as UserCredentials
+
+        token_path = get_token_path()
+        oauth_path = find_oauth_client_path()
+        creds = None
+
+        if os.path.isfile(token_path):
+            try:
+                creds = UserCredentials.from_authorized_user_file(token_path, SCOPES)
+            except Exception:
+                creds = None
+
+        if creds and creds.valid:
+            return creds
+
+        if creds and creds.expired and creds.refresh_token:
+            try:
+                creds.refresh(Request())
+                with open(token_path, "w", encoding="utf-8") as f:
+                    f.write(creds.to_json())
+                return creds
+            except Exception:
+                creds = None
+
+        if oauth_path and os.path.isfile(oauth_path):
+            from google_auth_oauthlib.flow import InstalledAppFlow
+
+            flow = InstalledAppFlow.from_client_secrets_file(oauth_path, SCOPES)
+            creds = flow.run_local_server(port=0)
+            with open(token_path, "w", encoding="utf-8") as f:
+                f.write(creds.to_json())
+            return creds
+
+        return None
 
     def list_shared_roots(self) -> list[DriveEntry]:
-        """List top-level folders shared with this service account."""
+        """List top-level folders (My Drive root for OAuth, shared folders for Service Account)."""
+        if self.auth_mode == "oauth":
+            return self.list_folder("root")
+
         res = (
             self._service.files()
             .list(
@@ -99,7 +181,6 @@ class GoogleDriveClient:
             )
             for f in res.get("files", [])
         ]
-        # Fallback: list any non-trashed folders if sharedWithMe returned empty
         if not items:
             res2 = (
                 self._service.files()
@@ -159,6 +240,27 @@ class GoogleDriveClient:
         entries.sort(key=lambda e: (not e.is_folder, e.name.lower()))
         return entries
 
+    def get_cached_path(self, entry: DriveEntry) -> Optional[str]:
+        """Return local cached file path if already downloaded and size matches."""
+        safe_name = entry.name.replace("/", "_").replace("\\", "_")
+        local_path = os.path.join(get_cache_dir(), f"{entry.id[:12]}_{safe_name}")
+        if os.path.isfile(local_path) and (entry.size_bytes <= 0 or os.path.getsize(local_path) == entry.size_bytes):
+            return local_path
+        return None
+
+    def create_folder(self, name: str, parent_id: str) -> str:
+        """Create a new subfolder inside parent_id."""
+        created = (
+            self._service.files()
+            .create(
+                body={"name": name, "mimeType": FOLDER_MIME, "parents": [parent_id]},
+                fields="id",
+                supportsAllDrives=True,
+            )
+            .execute()
+        )
+        return created["id"]
+
     def download_file(
         self,
         entry: DriveEntry,
@@ -190,27 +292,6 @@ class GoogleDriveClient:
         if progress_cb:
             progress_cb(100, f"다운로드 완료: {entry.name}")
         return local_path
-
-    def get_cached_path(self, entry: DriveEntry) -> Optional[str]:
-        """Return local cached file path if already downloaded and size matches."""
-        safe_name = entry.name.replace("/", "_").replace("\\", "_")
-        local_path = os.path.join(get_cache_dir(), f"{entry.id[:12]}_{safe_name}")
-        if os.path.isfile(local_path) and (entry.size_bytes <= 0 or os.path.getsize(local_path) == entry.size_bytes):
-            return local_path
-        return None
-
-    def create_folder(self, name: str, parent_id: str) -> str:
-        """Create a new subfolder inside parent_id."""
-        created = (
-            self._service.files()
-            .create(
-                body={"name": name, "mimeType": FOLDER_MIME, "parents": [parent_id]},
-                fields="id",
-                supportsAllDrives=True,
-            )
-            .execute()
-        )
-        return created["id"]
 
     def upload_file(
         self,
