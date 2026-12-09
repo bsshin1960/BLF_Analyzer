@@ -191,13 +191,35 @@ class GoogleDriveClient:
             progress_cb(100, f"다운로드 완료: {entry.name}")
         return local_path
 
+    def get_cached_path(self, entry: DriveEntry) -> Optional[str]:
+        """Return local cached file path if already downloaded and size matches."""
+        safe_name = entry.name.replace("/", "_").replace("\\", "_")
+        local_path = os.path.join(get_cache_dir(), f"{entry.id[:12]}_{safe_name}")
+        if os.path.isfile(local_path) and (entry.size_bytes <= 0 or os.path.getsize(local_path) == entry.size_bytes):
+            return local_path
+        return None
+
+    def create_folder(self, name: str, parent_id: str) -> str:
+        """Create a new subfolder inside parent_id."""
+        created = (
+            self._service.files()
+            .create(
+                body={"name": name, "mimeType": FOLDER_MIME, "parents": [parent_id]},
+                fields="id",
+                supportsAllDrives=True,
+            )
+            .execute()
+        )
+        return created["id"]
+
     def upload_file(
         self,
         local_path: str,
         folder_id: str,
         filename: Optional[str] = None,
+        progress_cb: Optional[Callable[[int, str], None]] = None,
     ) -> str:
-        """Upload (or update if same name exists) a local file to a Drive folder."""
+        """Upload (or update if same name exists) a local file to a Drive folder with progress."""
         from googleapiclient.http import MediaFileUpload
 
         target_name = filename or os.path.basename(local_path)
@@ -214,24 +236,53 @@ class GoogleDriveClient:
             .execute()
             .get("files", [])
         )
-        media = MediaFileUpload(local_path, resumable=True)
+        media = MediaFileUpload(local_path, chunksize=4 * 1024 * 1024, resumable=True)
         if existing:
             file_id = existing[0]["id"]
-            self._service.files().update(
+            req = self._service.files().update(
                 fileId=file_id,
                 media_body=media,
                 supportsAllDrives=True,
-            ).execute()
-            return file_id
-
-        created = (
-            self._service.files()
-            .create(
+            )
+        else:
+            req = self._service.files().create(
                 body={"name": target_name, "parents": [folder_id]},
                 media_body=media,
                 fields="id",
                 supportsAllDrives=True,
             )
-            .execute()
-        )
-        return created["id"]
+
+        resp = None
+        while resp is None:
+            status, resp = req.next_chunk()
+            if status and progress_cb:
+                pct = int(status.progress() * 100)
+                progress_cb(pct, f"업로드 중: {target_name} ({pct}%)")
+        if progress_cb:
+            progress_cb(100, f"업로드 완료: {target_name}")
+        return resp["id"] if isinstance(resp, dict) and "id" in resp else (existing[0]["id"] if existing else "")
+
+    def upload_files(
+        self,
+        local_paths: list[str],
+        folder_id: str,
+        progress_cb: Optional[Callable[[int, str], None]] = None,
+    ) -> int:
+        """Upload multiple local files sequentially with combined progress."""
+        total = len(local_paths)
+        uploaded = 0
+        for idx, path in enumerate(local_paths):
+            if not os.path.isfile(path):
+                continue
+            name = os.path.basename(path)
+
+            def _sub_cb(pct: int, _msg: str, i=idx, n=name) -> None:
+                if progress_cb:
+                    overall = int(((i + pct / 100.0) / max(1, total)) * 100)
+                    progress_cb(overall, f"업로드 중 ({i + 1}/{total}): {n} ({pct}%)")
+
+            self.upload_file(path, folder_id, filename=name, progress_cb=_sub_cb)
+            uploaded += 1
+        if progress_cb:
+            progress_cb(100, f"{uploaded}개 파일 업로드 완료")
+        return uploaded
