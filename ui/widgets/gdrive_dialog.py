@@ -6,7 +6,6 @@ from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox,
     QDialog,
     QHBoxLayout,
     QHeaderView,
@@ -15,6 +14,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QStyle,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -39,7 +39,7 @@ class GoogleDriveBrowserDialog(QDialog):
     ):
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.resize(740, 500)
+        self.resize(840, 520)
 
         self._mode = mode  # "open" or "save"
         self._extensions = [e.lower() for e in (extensions or [])]
@@ -95,13 +95,8 @@ class GoogleDriveBrowserDialog(QDialog):
             s_row.addWidget(self.save_name_edit, stretch=1)
             lay.addLayout(s_row)
 
-        # Filter + progress + action buttons
+        # Status + progress + action buttons
         bot = QHBoxLayout()
-        self.chk_all = QCheckBox("모든 파일 보기")
-        self.chk_all.setVisible(bool(self._extensions) and self._mode == "open")
-        self.chk_all.toggled.connect(self._render_entries)
-        bot.addWidget(self.chk_all)
-
         self.status_lbl = QLabel("연결 중...")
         bot.addWidget(self.status_lbl, stretch=1)
 
@@ -167,26 +162,19 @@ class GoogleDriveBrowserDialog(QDialog):
         self._on_selection_changed()
 
     def _render_entries(self) -> None:
-        show_all = self.chk_all.isChecked() or not self._extensions or self._mode == "save"
-        filtered: list[DriveEntry] = []
-        for e in self._entries:
-            if e.is_folder:
-                filtered.append(e)
-            elif show_all:
-                filtered.append(e)
-            else:
-                ext = os.path.splitext(e.name)[1].lower()
-                if ext in self._extensions:
-                    filtered.append(e)
-        self._visible_entries = filtered
-        self.tbl.setRowCount(len(filtered))
-        for r_i, e in enumerate(filtered):
-            icon = "📁 " if e.is_folder else "📄 "
+        # Always show all folders and all files without hiding anything
+        self._visible_entries = list(self._entries)
+        self.tbl.setRowCount(len(self._visible_entries))
+        dir_icon = self.style().standardIcon(QStyle.StandardPixmap.SP_DirIcon)
+        file_icon = self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon)
+        for r_i, e in enumerate(self._visible_entries):
             kind = "폴더" if e.is_folder else (os.path.splitext(e.name)[1].upper().lstrip(".") or "파일")
-            vals = [icon + e.name, kind, e.size_text, e.modified_time]
+            vals = [e.name, kind, e.size_text, e.modified_time]
             for c_i, txt in enumerate(vals):
                 item = QTableWidgetItem(txt)
-                if c_i in (1, 2, 3):
+                if c_i == 0:
+                    item.setIcon(dir_icon if e.is_folder else file_icon)
+                elif c_i in (1, 2, 3):
                     item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 self.tbl.setItem(r_i, c_i, item)
 
