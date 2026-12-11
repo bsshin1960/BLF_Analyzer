@@ -14,11 +14,13 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QMainWindow,
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QTabWidget,
     QTextEdit,
@@ -46,7 +48,13 @@ from ui.tab_export import TabExport
 from ui.tab_preprocess import TabPreprocess
 from ui.tab_validate import TabValidate
 from ui.theme import DARK_QSS, LIGHT_QSS
-from ui.widgets.gdrive_dialog import open_from_gdrive
+from ui.widgets.gdrive_dialog import (
+    clear_active_cloud_folder,
+    get_active_cloud_folder,
+    launch_cloud_explorer,
+    open_from_gdrive,
+    upload_result_to_cloud,
+)
 from ui.widgets.settings_dialog import SettingsDialog
 from ui.widgets.workers import TaskWorker
 
@@ -228,8 +236,8 @@ class MainWindow(QMainWindow):
         btn_open.clicked.connect(self._toolbar_open_blf)
         tb.addWidget(btn_open)
 
-        btn_gdrive = QPushButton("☁️ 드라이브 BLF")
-        btn_gdrive.setToolTip("회사 공용 구글 드라이브에서 .blf 파일을 바로 열어 1단계 분석을 시작합니다.")
+        btn_gdrive = QPushButton("☁️ 클라우드")
+        btn_gdrive.setToolTip("클라우드에서 .blf 파일을 바로 열어 1단계 분석을 시작합니다. (결과 파일도 불러온 클라우드 폴더에 자동 저장)")
         btn_gdrive.clicked.connect(self._toolbar_open_gdrive_blf)
         tb.addWidget(btn_gdrive)
 
@@ -315,6 +323,23 @@ class MainWindow(QMainWindow):
         self.tabs.setTabToolTip(4, "5단계: 확정된 신호를 MCP로 무결성 검수하고 .dbc 파일 및 PNG 그래프를 저장합니다.")
         self.tabs.currentChanged.connect(self._on_tab_changed)
         self._on_tab_changed(0)
+
+        # Place CloudExplorer launcher button on the top-right corner of the tab bar (just left of AI header box)
+        corner_wrap = QWidget()
+        cw_lay = QHBoxLayout(corner_wrap)
+        cw_lay.setContentsMargins(4, 2, 6, 4)
+        cw_lay.setSpacing(0)
+        self.btn_cloud_explorer = QPushButton("☁️ 탐색기")
+        self.btn_cloud_explorer.setToolTip("구글 클라우드 파일 관리 탐색기(CloudExplorer.exe)를 실행합니다.")
+        self.btn_cloud_explorer.setStyleSheet(
+            "QPushButton { background-color: #0E7490; color: #FFFFFF; border: 1px solid #38BDF8; "
+            "border-radius: 4px; padding: 4px 10px; font-weight: 700; font-size: 9pt; }"
+            "QPushButton:hover { background-color: #0284C7; }"
+        )
+        self.btn_cloud_explorer.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.btn_cloud_explorer.clicked.connect(self._open_cloud_explorer)
+        cw_lay.addWidget(self.btn_cloud_explorer)
+        self.tabs.setCornerWidget(corner_wrap, Qt.Corner.TopRightCorner)
 
         # Connect tab signals
         self.tab_preprocess.request_load_blf.connect(self._start_load_blf)
@@ -407,15 +432,20 @@ class MainWindow(QMainWindow):
         self.ai_mode_badge.setText(labels.get(self._ai_settings.mode, self._ai_settings.mode))
 
     # ---------- Toolbar / Panel Handlers ----------
+    def _open_cloud_explorer(self) -> None:
+        if launch_cloud_explorer(self):
+            self.lbl_status.setText("상태: 클라우드 탐색기(CloudExplorer.exe) 실행됨")
+
     def _toolbar_open_blf(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "BLF 파일 열기", "", "Vector BLF (*.blf);;All (*.*)")
         if path:
+            clear_active_cloud_folder()
             self.tabs.setCurrentIndex(0)
             self.tab_preprocess.set_blf_path(path)
             self.tab_preprocess._emit_load()
 
     def _toolbar_open_gdrive_blf(self) -> None:
-        path = open_from_gdrive(self, extensions=[".blf"], title="공용 구글 드라이브 — BLF 파일 열기")
+        path = open_from_gdrive(self, extensions=[".blf"], title="클라우드 — BLF 파일 열기")
         if path:
             self.tabs.setCurrentIndex(0)
             self.tab_preprocess.set_blf_path(path)
@@ -433,15 +463,39 @@ class MainWindow(QMainWindow):
         self.ai_panel.setVisible(checked)
 
     def _save_project(self) -> None:
+        import tempfile
+
         sigs = self.tab_export.get_all_signals()
-        path, _ = QFileDialog.getSaveFileName(self, "프로젝트 저장", "canre_project.json", "JSON (*.json)")
-        if not path:
-            return
         data = {
             "blf_path": self._dataset.file_path if self._dataset else "",
             "driving_memo": self.memo_edit.toPlainText(),
             "confirmed_signals": [asdict(s) for s in sigs],
         }
+        cloud_fid, cloud_fpath = get_active_cloud_folder()
+        if cloud_fid:
+            fname, ok = QInputDialog.getText(
+                self,
+                "클라우드 프로젝트 저장",
+                f"저장 위치: {cloud_fpath}\n\n저장할 파일명:",
+                text="canre_project.json",
+            )
+            if not ok or not fname.strip():
+                return
+            fname = fname.strip()
+            if not fname.lower().endswith(".json"):
+                fname += ".json"
+            tmp_path = os.path.join(tempfile.gettempdir(), fname)
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            uploaded = upload_result_to_cloud(self, tmp_path, filename=fname, folder_id=cloud_fid, folder_path=cloud_fpath)
+            if uploaded:
+                self.lbl_status.setText(f"상태: 클라우드 저장 완료 ({fname})")
+                QMessageBox.information(self, "클라우드 저장 완료", f"프로젝트가 클라우드에 저장되었습니다:\n{uploaded}")
+            return
+
+        path, _ = QFileDialog.getSaveFileName(self, "프로젝트 저장", "canre_project.json", "JSON (*.json)")
+        if not path:
+            return
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
         self.lbl_status.setText(f"상태: 프로젝트 저장 완료 ({os.path.basename(path)})")

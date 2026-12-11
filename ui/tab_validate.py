@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from core.blf_engine import BlfDataset
 from core.correlate_engine import CandidateResult, evaluate_signal_diagnostics, extract_bit_signal
 from core.dbc_exporter import ConfirmedSignal
+from ui.widgets.gdrive_dialog import get_active_cloud_folder, upload_result_to_cloud
 from ui.widgets.plot_widget import SignalPlotWidget, save_validation_png
 
 
@@ -374,23 +375,48 @@ class TabValidate(QWidget):
         self.signal_confirmed.emit(sig, snapshot)
 
     def _on_save_png(self) -> None:
+        import os
+        import tempfile
+
         if self._last_t.size == 0:
             QMessageBox.information(self, "안내", "저장할 그래프 데이터가 없습니다.")
             return
-        path, _ = QFileDialog.getSaveFileName(self, "검증 그래프 PNG 저장", f"val_{self.name_edit.text().strip()}.png", "PNG (*.png)")
-        if not path:
-            return
+        sig_label = self.name_edit.text().strip() or "Signal"
+        default_name = f"val_{sig_label}.png"
         ref_t = self._ref_df["time_s"].to_numpy() if self._ref_df is not None else None
         ref_v = self._ref_df["value"].to_numpy() if self._ref_df is not None else None
+
+        cloud_fid, cloud_fpath = get_active_cloud_folder()
+        if cloud_fid:
+            tmp_png = os.path.join(tempfile.gettempdir(), default_name)
+            save_validation_png(
+                out_path=tmp_png,
+                cand_t=self._last_t,
+                cand_v=self._last_v,
+                cand_label=sig_label,
+                ref_t=ref_t,
+                ref_v=ref_v,
+                split_t=self._last_split_t,
+                title=f"검증 그래프 — {sig_label}",
+                y_label=self.unit_edit.text().strip() or "Value",
+            )
+            uploaded = upload_result_to_cloud(self, tmp_png, filename=default_name, folder_id=cloud_fid, folder_path=cloud_fpath)
+            if uploaded:
+                QMessageBox.information(self, "클라우드 저장 완료", f"검증 그래프가 클라우드에 저장되었습니다:\n{uploaded}")
+            return
+
+        path, _ = QFileDialog.getSaveFileName(self, "검증 그래프 PNG 저장", default_name, "PNG (*.png)")
+        if not path:
+            return
         save_validation_png(
             out_path=path,
             cand_t=self._last_t,
             cand_v=self._last_v,
-            cand_label=self.name_edit.text().strip(),
+            cand_label=sig_label,
             ref_t=ref_t,
             ref_v=ref_v,
             split_t=self._last_split_t,
-            title=f"검증 그래프 — {self.name_edit.text().strip()}",
+            title=f"검증 그래프 — {sig_label}",
             y_label=self.unit_edit.text().strip() or "Value",
         )
         QMessageBox.information(self, "저장 완료", f"그래프가 저장되었습니다:\n{path}")

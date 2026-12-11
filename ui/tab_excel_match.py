@@ -26,7 +26,11 @@ from PySide6.QtWidgets import (
 from core.blf_engine import BlfDataset
 from core.dbc_exporter import ConfirmedSignal
 from core.excel_matcher import MatchRow, export_match_sheet_to_excel, list_excel_sheets
-from ui.widgets.gdrive_dialog import open_from_gdrive
+from ui.widgets.gdrive_dialog import (
+    get_active_cloud_folder,
+    open_from_gdrive_with_info,
+    upload_result_to_cloud,
+)
 
 
 # Standard J1939 signal DBC definitions: (keywords, en_name, pgn, start_bit, len, endian, signed, scale, offset, unit)
@@ -52,6 +56,9 @@ class TabExcelMatch(QWidget):
         self._rows: list[MatchRow] = []
         self._src_sheet: str = ""
         self._dark_mode: bool = False
+        self._cloud_folder_id: Optional[str] = None
+        self._cloud_folder_path: str = ""
+        self._cloud_orig_name: str = ""
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -73,8 +80,8 @@ class TabExcelMatch(QWidget):
         btn_browse = QPushButton("찾기")
         btn_browse.setToolTip("찾을 항목이 정리된 .xlsx 또는 .csv 파일을 PC에서 찾아 선택합니다.")
         btn_browse.clicked.connect(self._browse_xlsx)
-        btn_gdrive = QPushButton("☁️ 드라이브")
-        btn_gdrive.setToolTip("회사 공용 구글 드라이브에서 .xlsx 또는 .csv 파일을 불러옵니다.")
+        btn_gdrive = QPushButton("☁️ 클라우드")
+        btn_gdrive.setToolTip("클라우드에서 .xlsx 또는 .csv 파일을 불러옵니다. (결과도 같은 클라우드 폴더에 자동 저장)")
         btn_gdrive.clicked.connect(self._browse_gdrive_xlsx)
         row1.addWidget(self.xlsx_edit, stretch=3)
         row1.addWidget(btn_browse)
@@ -223,11 +230,18 @@ class TabExcelMatch(QWidget):
         path, _ = QFileDialog.getOpenFileName(self, "항목 파일 선택", "", "Excel / CSV (*.xlsx *.csv);;All (*.*)")
         if not path:
             return
+        self._cloud_folder_id = None
+        self._cloud_folder_path = ""
+        self._cloud_orig_name = ""
         self._load_item_file(path)
 
     def _browse_gdrive_xlsx(self) -> None:
-        path = open_from_gdrive(self, extensions=[".xlsx", ".csv"], title="공용 구글 드라이브 — 항목 파일 선택")
-        if path:
+        res = open_from_gdrive_with_info(self, extensions=[".xlsx", ".csv"], title="클라우드 — 항목 파일 선택")
+        if res:
+            path, fid, fpath, orig_name = res
+            self._cloud_folder_id = fid
+            self._cloud_folder_path = fpath
+            self._cloud_orig_name = orig_name
             self._load_item_file(path)
 
     def _load_item_file(self, path: str) -> None:
@@ -295,14 +309,46 @@ class TabExcelMatch(QWidget):
         self.tbl.resizeColumnsToContents()
 
     def _on_export(self) -> None:
+        import tempfile
+
         if self._dataset is None or not self._rows:
             return
         path = self.xlsx_edit.text().strip()
         if not path or not os.path.isfile(path):
             return
         try:
+            active_fid, active_fpath = get_active_cloud_folder()
+            target_fid = self._cloud_folder_id or active_fid
+            target_fpath = self._cloud_folder_path or active_fpath
+            if target_fid:
+                tmp_dir = tempfile.mkdtemp(prefix="canre_xlsx_")
+                saved_path = export_match_sheet_to_excel(
+                    path,
+                    self._dataset.file_path,
+                    self._src_sheet,
+                    self._dataset,
+                    self._rows,
+                    out_path=os.path.join(tmp_dir, "result.xlsx"),
+                )
+                from core.excel_matcher import _clean_blf_display_name
+
+                upload_name = f"{_clean_blf_display_name(self._dataset.file_path)} 분석 결과.xlsx"
+                uploaded = upload_result_to_cloud(
+                    self,
+                    saved_path,
+                    filename=upload_name,
+                    folder_id=target_fid,
+                    folder_path=target_fpath,
+                )
+                if uploaded:
+                    QMessageBox.information(
+                        self,
+                        "클라우드 저장 완료",
+                        f"분석 결과가 클라우드에 별도 파일로 저장되었습니다:\n{uploaded}",
+                    )
+                    return
             saved_path = export_match_sheet_to_excel(path, self._dataset.file_path, self._src_sheet, self._dataset, self._rows)
-            QMessageBox.information(self, "저장 완료", f"분석 결과가 저장되었습니다:\n{saved_path}\n(시트명: 비교결과_검증)")
+            QMessageBox.information(self, "저장 완료", f"분석 결과가 별도 파일로 저장되었습니다:\n{saved_path}")
         except PermissionError:
             QMessageBox.warning(
                 self,

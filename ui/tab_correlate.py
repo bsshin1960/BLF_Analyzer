@@ -59,8 +59,8 @@ class TabCorrelate(QWidget):
         left_lay = QVBoxLayout(left)
         left_lay.setContentsMargins(0, 0, 4, 0)
 
-        grp_tgt = QGroupBox("목표 신호 설정")
-        grp_tgt.setToolTip("BLF 로그에서 찾아내고자 하는 목표 신호의 이름(라벨)을 지정합니다.")
+        grp_tgt = QGroupBox("찾을 채널 항목")
+        grp_tgt.setToolTip("BLF 로그에서 찾아내고자 하는 채널 항목의 이름(라벨)을 지정합니다.")
         t_lay = QVBoxLayout(grp_tgt)
         self.target_combo = QComboBox()
         self.target_combo.setEditable(True)
@@ -88,7 +88,7 @@ class TabCorrelate(QWidget):
 
         # Standard signal dropdown
         self.std_sig_combo = QComboBox()
-        self.std_sig_combo.setPlaceholderText("전처리 후 자동 표시")
+        self.std_sig_combo.setPlaceholderText("찾은 채널 항목")
         self.std_sig_combo.setToolTip("1단계에서 자동 해석된 표준 신호 중 기준선으로 삼을 신호를 고릅니다.")
         r_lay.addWidget(self.std_sig_combo)
 
@@ -100,9 +100,9 @@ class TabCorrelate(QWidget):
         self.btn_csv = QPushButton("찾기")
         self.btn_csv.setToolTip("외부 계측기·GPS 등에서 기록한 기준 CSV 파일을 선택합니다.")
         self.btn_csv.clicked.connect(self._browse_csv)
-        self.btn_csv_gdrive = QPushButton("☁️")
-        self.btn_csv_gdrive.setFixedWidth(34)
-        self.btn_csv_gdrive.setToolTip("회사 공용 구글 드라이브에서 기준 CSV 파일을 선택합니다.")
+        self.btn_csv_gdrive = QPushButton("☁️ 클라우드")
+        self.btn_csv_gdrive.setStyleSheet("padding: 4px 7px;")
+        self.btn_csv_gdrive.setToolTip("클라우드에서 기준 CSV 파일을 선택합니다.")
         self.btn_csv_gdrive.clicked.connect(self._browse_gdrive_csv)
         row_csv.addWidget(self.csv_edit)
         row_csv.addWidget(self.btn_csv)
@@ -266,7 +266,7 @@ class TabCorrelate(QWidget):
             self.rb_csv.setChecked(True)
 
     def _browse_gdrive_csv(self) -> None:
-        path = open_from_gdrive(self, extensions=[".csv"], title="공용 구글 드라이브 — 기준 CSV 선택")
+        path = open_from_gdrive(self, extensions=[".csv"], title="클라우드 — 기준 CSV 선택")
         if path:
             self.csv_edit.setText(path)
             self.rb_csv.setChecked(True)

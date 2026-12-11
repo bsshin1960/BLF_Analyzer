@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import os
+import re
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -397,6 +398,14 @@ def run_batch_excel_match(
     return src_name, rows
 
 
+def _clean_blf_display_name(blf_path: str) -> str:
+    """Return clean BLF filename, stripping the 12-char Google Drive cache prefix when cached."""
+    base = os.path.basename(blf_path)
+    if "gdrive_cache" in blf_path.replace("/", "\\").lower():
+        base = re.sub(r"^[A-Za-z0-9_-]{12}_", "", base)
+    return base
+
+
 def export_match_sheet_to_excel(
     xlsx_path: str,
     blf_path: str,
@@ -404,19 +413,18 @@ def export_match_sheet_to_excel(
     dataset: BlfDataset,
     rows: list[MatchRow],
     out_sheet: str = "비교결과_검증",
+    out_path: Optional[str] = None,
 ) -> str:
-    """Write formatted comparison/matching results as an Excel sheet (for .csv, saves a companion .xlsx)."""
-    if xlsx_path.lower().endswith(".csv"):
-        target_xlsx = os.path.splitext(xlsx_path)[0] + "_분석결과.xlsx"
-        wb = openpyxl.Workbook()
-        ws = wb.active
-        ws.title = out_sheet
+    """Write formatted comparison/matching results as a separate '<blf_name> 분석 결과.xlsx' file."""
+    clean_blf = _clean_blf_display_name(blf_path)
+    if out_path:
+        target_xlsx = out_path
     else:
-        target_xlsx = xlsx_path
-        wb = openpyxl.load_workbook(target_xlsx)
-        if out_sheet in wb.sheetnames:
-            del wb[out_sheet]
-        ws = wb.create_sheet(title=out_sheet)
+        out_dir = os.path.dirname(os.path.abspath(xlsx_path))
+        target_xlsx = os.path.join(out_dir, f"{clean_blf} 분석 결과.xlsx")
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = out_sheet
 
     font_title = Font(name="Malgun Gothic", size=13, bold=True, color="0D2137")
     font_sub = Font(name="Malgun Gothic", size=9.5, color="475569")
@@ -440,10 +448,10 @@ def export_match_sheet_to_excel(
     border_all = Border(left=thin, right=thin, top=thin, bottom=thin)
 
     ch_txt = ", ".join(f"CH{c}" for c in dataset.channels)
-    ws["A1"] = f"BLF CAN 역분석 항목 일괄 매칭 / 비교 검증 결과 ({os.path.basename(blf_path)})"
+    ws["A1"] = f"BLF CAN 역분석 항목 일괄 매칭 / 비교 검증 결과 ({clean_blf})"
     ws["A1"].font = font_title
     ws["A2"] = (
-        f"기준 파일: {os.path.basename(blf_path)} ({dataset.total_frames:,} frames, {dataset.duration_s:.1f}s, {ch_txt}) "
+        f"기준 파일: {clean_blf} ({dataset.total_frames:,} frames, {dataset.duration_s:.1f}s, {ch_txt}) "
         f"| 원본 시트: {src_sheet_name} (총 {len(rows)}건)"
     )
     ws["A2"].font = font_sub
