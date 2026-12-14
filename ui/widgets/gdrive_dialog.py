@@ -1,13 +1,16 @@
 """Explorer-style Google Drive file browser dialog with Upload, Download, and Drag & Drop."""
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
+import uuid
 from typing import Callable, Optional
 
-from PySide6.QtCore import QMimeData, QPoint, QStandardPaths, Qt, QUrl, Signal
+from PySide6.QtCore import QEventLoop, QMimeData, QPoint, QStandardPaths, QTimer, Qt, QUrl, Signal
 from PySide6.QtGui import QDrag, QDragEnterEvent, QDragMoveEvent, QDropEvent, QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -665,18 +668,122 @@ def open_from_gdrive_with_info(
     title: str = "클라우드 탐색기",
     track_folder: bool = True,
 ) -> Optional[tuple[str, Optional[str], str, str]]:
-    """Open file from Cloud and return (local_path, folder_id, folder_path, original_filename)."""
-    dlg = GoogleDriveBrowserDialog(mode="open", extensions=extensions, title=title, parent=parent)
-    if dlg.exec() and dlg.selected_local_path:
-        if track_folder and dlg.selected_folder_id:
-            set_active_cloud_folder(dlg.selected_folder_id, dlg.selected_folder_path)
-        return (
-            dlg.selected_local_path,
-            dlg.selected_folder_id,
-            dlg.selected_folder_path,
-            dlg.selected_filename,
+    """Launch CloudExplorer.exe in selection mode and return (local_path, folder_id, folder_path, original_filename)."""
+    exe_path = find_cloud_explorer_exe()
+    if not exe_path:
+        picked, _ = QFileDialog.getOpenFileName(
+            parent,
+            "CloudExplorer.exe 위치 선택",
+            "",
+            "CloudExplorer (CloudExplorer.exe);;Executable (*.exe)",
         )
-    return None
+        if not picked or not os.path.isfile(picked):
+            return None
+        exe_path = picked
+        try:
+            with open(_cloud_explorer_cfg_path(), "w", encoding="utf-8") as f:
+                f.write(exe_path)
+        except Exception:
+            pass
+
+    sel_json = os.path.join(tempfile.gettempdir(), f"BLF_Analyzer_cloud_sel_{uuid.uuid4().hex[:8]}.json")
+    try:
+        if os.path.isfile(sel_json):
+            os.remove(sel_json)
+    except Exception:
+        pass
+
+    try:
+        proc = subprocess.Popen([exe_path, "--select-output", sel_json], cwd=os.path.dirname(exe_path))
+    except Exception as exc:
+        QMessageBox.critical(parent, "Cloud Explorer 실행 실패", f"CloudExplorer.exe를 실행할 수 없습니다:\n{exc}")
+        return None
+
+    result_holder: list[Optional[tuple[str, Optional[str], str, str]]] = [None]
+    loop = QEventLoop()
+    timer = QTimer()
+    timer.setInterval(200)
+    exts_lower = [e.lower() for e in (extensions or [])]
+
+    def _poll() -> None:
+        if os.path.isfile(sel_json):
+            try:
+                with open(sel_json, "r", encoding="utf-8") as fh:
+                    data = json.load(fh)
+            except Exception:
+                return
+            try:
+                os.remove(sel_json)
+            except Exception:
+                pass
+
+            local_path = str(data.get("local_path") or "").strip()
+            is_folder = bool(data.get("is_folder", False))
+            folder_id = str(data.get("drive_folder_id") or "").strip() or None
+            display_path = str(data.get("drive_display_path") or "").strip()
+            entry_name = str(data.get("drive_entry_name") or "").strip()
+
+            if is_folder and os.path.isdir(local_path):
+                matched = []
+                for fn in sorted(os.listdir(local_path)):
+                    fp = os.path.join(local_path, fn)
+                    if os.path.isfile(fp) and (not exts_lower or os.path.splitext(fn)[1].lower() in exts_lower):
+                        matched.append(fp)
+                if len(matched) == 1:
+                    local_path = matched[0]
+                    entry_name = os.path.basename(local_path)
+                    is_folder = False
+                else:
+                    QMessageBox.information(
+                        parent,
+                        "파일 선택 안내",
+                        "폴더 대신 불러올 파일을 선택한 뒤 [✓ 선택] 버튼을 눌러 주세요.",
+                    )
+                    return
+
+            if local_path and os.path.isfile(local_path):
+                if not entry_name:
+                    entry_name = os.path.basename(local_path)
+                folder_display = display_path
+                suffix = f" / {entry_name}"
+                if folder_display.endswith(suffix):
+                    folder_display = folder_display[: -len(suffix)]
+                if not folder_display:
+                    folder_display = "내 드라이브"
+
+                if track_folder and folder_id:
+                    set_active_cloud_folder(folder_id, folder_display)
+
+                result_holder[0] = (local_path, folder_id, folder_display, entry_name)
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+                timer.stop()
+                loop.quit()
+                return
+
+        if proc.poll() is not None:
+            timer.stop()
+            loop.quit()
+
+    timer.timeout.connect(_poll)
+    timer.start()
+    loop.exec()
+
+    try:
+        if os.path.isfile(sel_json):
+            os.remove(sel_json)
+    except Exception:
+        pass
+
+    if result_holder[0] is not None and parent is not None:
+        win = parent.window()
+        if win is not None:
+            win.raise_()
+            win.activateWindow()
+
+    return result_holder[0]
 
 
 def open_from_gdrive(

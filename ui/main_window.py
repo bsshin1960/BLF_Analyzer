@@ -329,7 +329,7 @@ class MainWindow(QMainWindow):
         cw_lay = QHBoxLayout(corner_wrap)
         cw_lay.setContentsMargins(4, 2, 6, 4)
         cw_lay.setSpacing(0)
-        self.btn_cloud_explorer = QPushButton("☁️ 탐색기")
+        self.btn_cloud_explorer = QPushButton("☁️ 클라우드")
         self.btn_cloud_explorer.setToolTip("구글 클라우드 파일 관리 탐색기(CloudExplorer.exe)를 실행합니다.")
         self.btn_cloud_explorer.setStyleSheet(
             "QPushButton { background-color: #0E7490; color: #FFFFFF; border: 1px solid #38BDF8; "
