@@ -17,6 +17,8 @@ ENV/
 build/
 dist/
 _internal/
+Create_onedir/
+Create_onefile/
 *.exe
 *.spec
 

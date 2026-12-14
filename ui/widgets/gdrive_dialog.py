@@ -66,7 +66,9 @@ def _cloud_explorer_cfg_path() -> str:
 def find_cloud_explorer_exe() -> Optional[str]:
     bases: list[str] = []
     if getattr(sys, "frozen", False):
-        bases.append(os.path.dirname(os.path.abspath(sys.executable)))
+        exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+        bases.append(exe_dir)
+        bases.append(os.path.dirname(exe_dir))
     bases.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     bases.append(os.getcwd())
 

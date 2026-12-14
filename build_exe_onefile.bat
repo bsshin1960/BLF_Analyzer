@@ -58,10 +58,15 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b 1
 )
 
-move /y "dist\BLF_Analyzer.exe" "BLF_Analyzer.exe" >nul
+if not exist "Create_onefile" mkdir "Create_onefile"
+if exist "Create_onefile\BLF_Analyzer.exe" del /f /q "Create_onefile\BLF_Analyzer.exe"
+move /y "dist\BLF_Analyzer.exe" "Create_onefile\BLF_Analyzer.exe" >nul
+if exist "gdrive_oauth.json" copy /y "gdrive_oauth.json" "Create_onefile\gdrive_oauth.json" >nul
+if exist "gdrive_token.json" copy /y "gdrive_token.json" "Create_onefile\gdrive_token.json" >nul
+if exist "dist" rmdir /s /q "dist"
 if exist "build" rmdir /s /q "build"
 if exist "BLF_Analyzer.spec" del /f /q "BLF_Analyzer.spec"
 
 echo.
-echo [OK] Build complete: BLF_Analyzer.exe (root folder)
+echo [OK] Build complete: Create_onefile\BLF_Analyzer.exe
 pause

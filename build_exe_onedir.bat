@@ -58,13 +58,18 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b 1
 )
 
-if exist "_internal" rmdir /s /q "_internal"
-move /y "dist\BLF_Analyzer_onedir\BLF_Analyzer_onedir.exe" "BLF_Analyzer_onedir.exe" >nul
-move /y "dist\BLF_Analyzer_onedir\_internal" "_internal" >nul
+if not exist "Create_onedir" mkdir "Create_onedir"
+if exist "Create_onedir\_internal" rmdir /s /q "Create_onedir\_internal"
+if exist "Create_onedir\BLF_Analyzer_onedir.exe" del /f /q "Create_onedir\BLF_Analyzer_onedir.exe"
+move /y "dist\BLF_Analyzer_onedir\BLF_Analyzer_onedir.exe" "Create_onedir\BLF_Analyzer_onedir.exe" >nul
+move /y "dist\BLF_Analyzer_onedir\_internal" "Create_onedir\_internal" >nul
+if exist "gdrive_oauth.json" copy /y "gdrive_oauth.json" "Create_onedir\gdrive_oauth.json" >nul
+if exist "gdrive_token.json" copy /y "gdrive_token.json" "Create_onedir\gdrive_token.json" >nul
 if exist "dist\BLF_Analyzer_onedir" rmdir /s /q "dist\BLF_Analyzer_onedir"
+if exist "dist" rmdir /s /q "dist"
 if exist "build" rmdir /s /q "build"
 if exist "BLF_Analyzer_onedir.spec" del /f /q "BLF_Analyzer_onedir.spec"
 
 echo.
-echo [OK] Build complete: BLF_Analyzer_onedir.exe + _internal\ (root folder)
+echo [OK] Build complete: Create_onedir\BLF_Analyzer_onedir.exe + Create_onedir\_internal\
 pause
